@@ -738,7 +738,9 @@ class Package_Command extends WP_CLI_Command {
 		if ( $updated_json !== $composer_backup ) {
 			$revert = true;
 			$this->register_revert_shutdown_function( $json_path, $composer_backup, $revert );
-			file_put_contents( $json_path, $updated_json );
+			if ( strlen( $updated_json ) !== file_put_contents( $json_path, $updated_json ) ) {
+				WP_CLI::error( sprintf( 'Failed to write %s.', Path::normalize( $json_path ) ) );
+			}
 		}
 
 		WP_CLI::log( 'Using Composer to update packages...' );
