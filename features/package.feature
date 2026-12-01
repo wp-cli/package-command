@@ -205,7 +205,7 @@ Feature: Manage WP-CLI packages
       Error: Failed to update packages (Composer return code 1).
       """
     And STDOUT should match /Repository not found|Could not read from remote repository/
-    And STDERR should not contain:
+    And STDERR should contain:
       """
       Reverted composer.json.
       """

@@ -363,6 +363,17 @@ class Package_Command extends WP_CLI_Command {
 			$version = self::DEFAULT_DEV_BRANCH_CONSTRAINTS;
 		}
 
+		$bundled_packages = self::get_bundled_packages();
+		if ( isset( $bundled_packages[ $package_name ] ) ) {
+			WP_CLI::warning(
+				sprintf(
+					"Package '%s' is already bundled with WP-CLI (%s); the bundled version takes precedence over installed packages. To test a custom copy of a bundled command, use '--require' or 'wp-cli.yml' instead.",
+					$package_name,
+					$bundled_packages[ $package_name ]
+				)
+			);
+		}
+
 		WP_CLI::log( sprintf( 'Installing package %s (%s)', $package_name, $version ) );
 
 		// Read the WP-CLI packages composer.json and do some initial error checking.
@@ -374,9 +385,10 @@ class Package_Command extends WP_CLI_Command {
 
 		// Add the 'require' to composer.json
 		WP_CLI::log( sprintf( 'Updating %s to require the package...', Path::normalize( $json_path ) ) );
-		$json_manipulator = new JsonManipulator( $composer_backup );
-		$json_manipulator->addMainKey( 'name', 'wp-cli/wp-cli' );
-		$json_manipulator->addMainKey( 'version', self::get_wp_cli_version_composer() );
+		$json_manipulator    = new JsonManipulator( $composer_backup );
+		$required_packages   = array_keys( is_array( $composer_backup_decoded['require'] ?? null ) ? $composer_backup_decoded['require'] : [] );
+		$required_packages[] = $package_name;
+		$this->sync_root_metadata( $json_manipulator, $required_packages, $bundled_packages );
 		$json_manipulator->addLink( 'require', $package_name, $version, false /*sortPackages*/, true /*caseInsensitive*/ );
 		$json_manipulator->addConfigSetting( 'secure-http', true );
 
@@ -693,10 +705,43 @@ class Package_Command extends WP_CLI_Command {
 		}
 
 		$this->get_installed_packages(); // Validate composer.json before starting the child.
-		$packages_dir     = dirname( $this->get_composer_json_path() );
-		$installed_path   = $packages_dir . '/vendor/composer/installed.json';
-		$before           = InstalledPackages::read( $installed_path );
-		$updated_packages = [];
+		list( $json_path, $composer_backup, $composer_backup_decoded ) = $this->get_composer_json_path_backup_decoded();
+
+		$packages_dir      = dirname( $json_path );
+		$installed_path    = $packages_dir . '/vendor/composer/installed.json';
+		$before            = InstalledPackages::read( $installed_path );
+		$updated_packages  = [];
+		$previous_version  = isset( $composer_backup_decoded['version'] ) && is_string( $composer_backup_decoded['version'] ) ? $composer_backup_decoded['version'] : '';
+		$current_version   = self::get_wp_cli_version_composer();
+		$bundled_packages  = self::get_bundled_packages();
+		$required_packages = array_keys( is_array( $composer_backup_decoded['require'] ?? null ) ? $composer_backup_decoded['require'] : [] );
+
+		foreach ( $required_packages as $required_package ) {
+			$lc_name = strtolower( $required_package );
+			if ( isset( $bundled_packages[ $lc_name ] ) ) {
+				WP_CLI::warning(
+					sprintf(
+						"Package '%s' is already bundled with WP-CLI (%s); the bundled version takes precedence over installed packages. Consider running 'wp package uninstall %s'.",
+						$required_package,
+						$bundled_packages[ $lc_name ],
+						$required_package
+					)
+				);
+			}
+		}
+
+		// Revert composer.json on shutdown if `$revert` is true (set to false on success).
+		$revert           = false;
+		$json_manipulator = new JsonManipulator( $composer_backup );
+		$this->sync_root_metadata( $json_manipulator, $required_packages, $bundled_packages );
+		$updated_json = $json_manipulator->getContents();
+		if ( $updated_json !== $composer_backup ) {
+			$revert = true;
+			$this->register_revert_shutdown_function( $json_path, $composer_backup, $revert );
+			if ( strlen( $updated_json ) !== file_put_contents( $json_path, $updated_json ) ) {
+				WP_CLI::error( sprintf( 'Failed to write %s.', Path::normalize( $json_path ) ) );
+			}
+		}
 
 		WP_CLI::log( 'Using Composer to update packages...' );
 		WP_CLI::log( '---' );
@@ -711,6 +756,7 @@ class Package_Command extends WP_CLI_Command {
 		// Composer succeeded; what it changed is a report, and an unreadable report does not undo the update.
 		$report = true;
 		if ( 0 === $res ) {
+			$revert = false;
 			try {
 				foreach ( InstalledPackages::read( $installed_path ) as $name => $package ) {
 					if ( isset( $before[ $name ] ) && ( $before[ $name ]['version'] !== $package['version'] || $before[ $name ]['source_reference'] !== $package['source_reference'] ) ) {
@@ -749,6 +795,15 @@ class Package_Command extends WP_CLI_Command {
 				WP_CLI::success( 'Packages updated.' );
 			}
 		} else {
+			if ( '' !== $previous_version && $previous_version !== $current_version ) {
+				WP_CLI::warning(
+					sprintf(
+						"Some installed packages may not be compatible with WP-CLI %s (packages composer.json was last updated for %s). Run 'wp package list --skip-update-check' and uninstall or reinstall incompatible packages.",
+						$current_version,
+						$previous_version
+					)
+				);
+			}
 			$res_msg = false === $res ? '' : " (Composer return code {$res})"; // False: Composer never started.
 			WP_CLI::error( "Failed to update packages{$res_msg}." );
 		}
@@ -1147,6 +1202,42 @@ class Package_Command extends WP_CLI_Command {
 		preg_match( '#^[0-9\.]+(-(alpha|beta)[^-]{0,})?#', WP_CLI_VERSION, $matches );
 		$version = isset( $matches[0] ) ? $matches[0] : '';
 		return $version;
+	}
+
+	/**
+	 * Returns bundled WP-CLI command packages present in the running WP-CLI installation.
+	 *
+	 * @return array<string, string> Map of lowercase package name to Composer version.
+	 */
+	private static function get_bundled_packages() {
+		$vendor_dir = defined( 'WP_CLI_VENDOR_DIR' ) ? WP_CLI_VENDOR_DIR : '';
+
+		return InstalledPackages::bundled( $vendor_dir );
+	}
+
+	/**
+	 * Syncs the root package name, WP-CLI version, and bundled command `replace` map
+	 * in `~/.wp-cli/packages/composer.json`.
+	 *
+	 * Packages already listed in `require` are excluded from `replace` so existing
+	 * installations do not fail with a Composer self-conflict.
+	 *
+	 * @param JsonManipulator       $json_manipulator  Manipulator for packages composer.json.
+	 * @param array<int, string>    $required_packages Package names present in `require`.
+	 * @param array<string, string> $bundled_packages  Bundled WP-CLI command packages.
+	 */
+	private function sync_root_metadata( JsonManipulator $json_manipulator, array $required_packages, array $bundled_packages ) {
+		$json_manipulator->addMainKey( 'name', 'wp-cli/wp-cli' );
+		$json_manipulator->addMainKey( 'version', self::get_wp_cli_version_composer() );
+
+		$required_lookup = array_flip( array_map( 'strtolower', $required_packages ) );
+		$replace         = array_diff_key( $bundled_packages, $required_lookup );
+
+		if ( ! empty( $replace ) ) {
+			$json_manipulator->addMainKey( 'replace', $replace );
+		} else {
+			$json_manipulator->removeMainKey( 'replace' );
+		}
 	}
 
 	/**
