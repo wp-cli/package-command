@@ -233,6 +233,43 @@ class ComposerJsonTest extends TestCase {
 		}
 	}
 
+	public function test_sync_root_metadata_updates_version_and_excludes_required_from_replace() {
+		$method = new \ReflectionMethod( 'Package_Command', 'sync_root_metadata' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+
+		$manipulator = new \WP_CLI\JsonManipulator(
+			"{\n    \"name\": \"wp-cli/wp-cli\",\n    \"version\": \"2.12.0\",\n    \"require\": {\n        \"WP-CLI/Export-Command\": \"dev-main\"\n    }\n}\n"
+		);
+
+		$method->invoke(
+			new Package_Command(),
+			$manipulator,
+			[ 'WP-CLI/Export-Command' ],
+			[
+				'wp-cli/entity-command' => '3.0.6',
+				'wp-cli/export-command' => '3.0.3',
+			]
+		);
+
+		$decoded = json_decode( $manipulator->getContents(), true );
+		$this->assertSame( 'wp-cli/wp-cli', $decoded['name'] );
+		$this->assertNotSame( '2.12.0', $decoded['version'] );
+		$this->assertSame( [ 'wp-cli/entity-command' => '3.0.6' ], $decoded['replace'] );
+
+		// When no bundled packages remain after excluding required ones, `replace` is removed.
+		$method->invoke(
+			new Package_Command(),
+			$manipulator,
+			[ 'wp-cli/export-command' ],
+			[ 'wp-cli/export-command' => '3.0.3' ]
+		);
+
+		$decoded = json_decode( $manipulator->getContents(), true );
+		$this->assertArrayNotHasKey( 'replace', $decoded );
+	}
+
 	private function mac_safe_path( $path ) {
 		$path = \WP_CLI\Path::normalize( $path );
 		$path = preg_replace( '#^/private/(var|tmp)/#i', '/$1/', $path );

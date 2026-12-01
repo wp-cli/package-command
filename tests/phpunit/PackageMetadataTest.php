@@ -102,4 +102,85 @@ class PackageMetadataTest extends TestCase {
 		$updates['installed'][0]['latest-status'] = 'up-to-date';
 		$this->assertSame( 'none', InstalledPackages::with_update( $dev, $updates )['update'] );
 	}
+
+	public function test_bundled_packages_reads_installed_php() {
+		$tmp_dir = sys_get_temp_dir() . '/wp-cli-bundled-' . bin2hex( random_bytes( 4 ) );
+		mkdir( $tmp_dir . '/composer', 0755, true );
+		mkdir( $tmp_dir . '/wp-cli/entity-command', 0755, true );
+		mkdir( $tmp_dir . '/wp-cli/package-command', 0755, true );
+		mkdir( $tmp_dir . '/wp-cli/unaliased-command', 0755, true );
+		mkdir( $tmp_dir . '/wp-cli/wp-cli', 0755, true );
+
+		$installed = [
+			'versions' => [
+				'wp-cli/entity-command'    => [
+					'pretty_version' => 'v3.0.6',
+					'version'        => '3.0.6.0',
+					'type'           => 'wp-cli-package',
+					'install_path'   => $tmp_dir . '/wp-cli/entity-command',
+					'aliases'        => [],
+				],
+				'wp-cli/package-command'   => [
+					'pretty_version' => 'dev-main',
+					'version'        => 'dev-main',
+					'type'           => 'wp-cli-package',
+					'install_path'   => $tmp_dir . '/wp-cli/package-command',
+					'aliases'        => [ '3.x-dev' ],
+				],
+				'wp-cli/unaliased-command' => [
+					'pretty_version' => 'dev-main',
+					'version'        => 'dev-main',
+					'type'           => 'wp-cli-package',
+					'install_path'   => $tmp_dir . '/wp-cli/unaliased-command',
+					'aliases'        => [],
+				],
+				'wp-cli/missing-command'   => [
+					'pretty_version' => 'v3.0.0',
+					'version'        => '3.0.0.0',
+					'type'           => 'wp-cli-package',
+					'install_path'   => $tmp_dir . '/wp-cli/does-not-exist',
+					'aliases'        => [],
+				],
+				'wp-cli/wp-cli'            => [
+					'pretty_version' => 'v3.0.0',
+					'version'        => '3.0.0.0',
+					'type'           => 'library',
+					'install_path'   => $tmp_dir . '/wp-cli/wp-cli',
+					'aliases'        => [],
+				],
+			],
+		];
+
+		file_put_contents(
+			$tmp_dir . '/composer/installed.php',
+			'<?php return ' . var_export( $installed, true ) . ";\n"
+		);
+
+		try {
+			$this->assertSame(
+				[
+					'wp-cli/entity-command'  => '3.0.6',
+					'wp-cli/package-command' => '3.x-dev',
+				],
+				InstalledPackages::bundled( $tmp_dir )
+			);
+			$this->assertSame( [], InstalledPackages::bundled( '' ) );
+			$this->assertSame( [], InstalledPackages::bundled( $tmp_dir . '/missing' ) );
+		} finally {
+			unlink( $tmp_dir . '/composer/installed.php' );
+			foreach ( [
+				$tmp_dir . '/composer',
+				$tmp_dir . '/wp-cli/entity-command',
+				$tmp_dir . '/wp-cli/package-command',
+				$tmp_dir . '/wp-cli/unaliased-command',
+				$tmp_dir . '/wp-cli/wp-cli',
+				$tmp_dir . '/wp-cli',
+				$tmp_dir,
+			] as $dir ) {
+				if ( is_dir( $dir ) ) {
+					rmdir( $dir );
+				}
+			}
+		}
+	}
 }
