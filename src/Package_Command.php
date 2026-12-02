@@ -1707,7 +1707,12 @@ class Package_Command extends WP_CLI_Command {
 		$package_data = json_decode( $response->body );
 
 		if ( JSON_ERROR_NONE !== json_last_error() ) {
-			WP_CLI::warning( "Couldn't fetch default branch for package '%s' (failed to decode JSON response). Presuming default branch is 'master'." );
+			WP_CLI::warning(
+				sprintf(
+					"Couldn't fetch default branch for package '%s' (failed to decode JSON response). Presuming default branch is 'master'.",
+					$package_name
+				)
+			);
 			return 'master';
 		}
 
