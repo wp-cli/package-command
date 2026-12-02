@@ -132,6 +132,28 @@ Feature: Update WP-CLI packages
       | name                           | update  |
       | wp-cli-test/updateable-package | none    |
 
+  Scenario: Update a package named more than once counts it once
+    Given an empty directory
+
+    When I run `wp package install wp-cli-test/updateable-package:v3.0.0`
+    Then STDOUT should contain:
+      """
+      Success: Package installed.
+      """
+
+    When I run `wp eval "file_put_contents( '{PACKAGE_PATH}composer.json', str_replace( 'v3.0.0', '>=3.0.0', file_get_contents( '{PACKAGE_PATH}composer.json' ) ) );" --skip-wordpress`
+    Then the return code should be 0
+
+    When I run `wp package update wp-cli-test/updateable-package wp-cli-test/updateable-package`
+    Then STDOUT should contain:
+      """
+      Success: Package updated successfully.
+      """
+    And STDOUT should not contain:
+      """
+      All 2 packages
+      """
+
   Scenario: Update multiple specific packages by name
     Given an empty directory
 
