@@ -694,7 +694,8 @@ class Package_Command extends WP_CLI_Command {
 		// Validate package names if provided
 		$packages_to_update = [];
 		if ( ! empty( $args ) ) {
-			foreach ( $args as $package_name ) {
+			// Look up and report each package once, even if it was named more than once.
+			foreach ( array_unique( $args ) as $package_name ) {
 				$package = $this->get_installed_package_by_name( $package_name );
 				if ( false === $package ) {
 					WP_CLI::error( sprintf( "Package '%s' is not installed.", $package_name ) );
@@ -702,8 +703,6 @@ class Package_Command extends WP_CLI_Command {
 				// Use the package's pretty name (case-sensitive) from composer
 				$packages_to_update[] = $package['name'];
 			}
-			// Report each package once, even if it was named more than once.
-			$packages_to_update = array_values( array_unique( $packages_to_update ) );
 		}
 
 		$this->get_installed_packages(); // Validate composer.json before starting the child.
