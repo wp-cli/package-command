@@ -345,7 +345,7 @@ class JsonManipulator
 			if (preg_match_all($regex, $value, $nameMatches)) {
 				// Just zap them all individually in a case sensitive manner.
 				foreach ( $nameMatches['name'] as $nameMatch ) {
-					$this->removeSubNode($mainNode, $nameMatch);
+					$this->removeSubNode($mainNode, str_replace('\\/', '/', $nameMatch)); // Unescape JSON slashes so the key matches the decoded data.
 				}
 			}
 
@@ -386,9 +386,10 @@ class JsonManipulator
 
         // try and find a match for the subkey
         $childrenClean = $children;
-        if ($this->pregMatch('{"'.preg_quote($name).'"\s*:}i', $children)) {
+        $nameRegex = str_replace('/', '\\\\?/', preg_quote($name)); // WP_CLI: Also match a JSON-escaped slash (`\/`) in the key.
+        if ($this->pregMatch('{"'.$nameRegex.'"\s*:}i', $children)) {
             // find best match for the value of "name"
-            if (preg_match_all('{'.self::$DEFINES.'"'.preg_quote($name).'"\s*:\s*(?:(?&json))}x', $children, $matches)) {
+            if (preg_match_all('{'.self::$DEFINES.'"'.$nameRegex.'"\s*:\s*(?:(?&json))}x', $children, $matches)) {
                 $bestMatch = '';
                 foreach ($matches[0] as $match) {
                     if (strlen($bestMatch) < strlen($match)) {

@@ -1701,6 +1701,36 @@ class JsonManipulatorTest extends TestCase
 ', $manipulator->getContents());
     }
 
+    /**
+     * @dataProvider removeSubNodeEscapedKeyProvider
+     */
+	#[DataProvider( 'removeSubNodeEscapedKeyProvider' )] // phpcs:ignore PHPCompatibility.Attributes.NewAttributes.PHPUnitAttributeFound
+    public function testRemoveSubNodeCaseInsensitiveWithEscapedSlash($name)
+    {
+        $manipulator = new JsonManipulator('{
+    "require": {
+        "wp-cli\/foo": "^1.0",
+        "wp-cli/bar": "^1.0"
+    }
+}');
+
+        $this->assertTrue($manipulator->removeSubNode('require', $name, true));
+        $this->assertEquals('{
+    "require": {
+        "wp-cli/bar": "^1.0"
+    }
+}
+', $manipulator->getContents());
+    }
+
+    public static function removeSubNodeEscapedKeyProvider()
+    {
+        return array(
+            'same case' => array('wp-cli/foo'),
+            'different case' => array('WP-CLI/Foo'),
+        );
+    }
+
     public function testAddSubNodeInRequire()
     {
         $manipulator = new JsonManipulator('{
