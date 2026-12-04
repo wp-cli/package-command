@@ -89,6 +89,7 @@ class ComposerPharTest extends TestCase {
 		file_put_contents( $this->directory . '/composer.phar', '<?php fwrite(STDOUT, "\\033[32mstdout\\033[0m  \\n\\n"); fwrite(STDERR, "stderr  \\nlast line");' );
 		$property = new ReflectionProperty( 'WP_CLI', 'logger' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$property->setAccessible( true );
 		}
 		$previous = $property->getValue();
