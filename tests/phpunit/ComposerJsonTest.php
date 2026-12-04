@@ -22,6 +22,7 @@ class ComposerJsonTest extends TestCase {
 		// Save and set logger.
 		$class_wp_cli_logger = new \ReflectionProperty( 'WP_CLI', 'logger' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$class_wp_cli_logger->setAccessible( true );
 		}
 		$this->prev_logger = $class_wp_cli_logger->getValue();
@@ -33,6 +34,7 @@ class ComposerJsonTest extends TestCase {
 
 		$class_wp_cli_capture_exit = new \ReflectionProperty( 'WP_CLI', 'capture_exit' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$class_wp_cli_capture_exit->setAccessible( true );
 		}
 		$class_wp_cli_capture_exit->setValue( null, true );
@@ -53,6 +55,7 @@ class ComposerJsonTest extends TestCase {
 		// Restore exit exception.
 		$class_wp_cli_capture_exit = new \ReflectionProperty( 'WP_CLI', 'capture_exit' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$class_wp_cli_capture_exit->setAccessible( true );
 		}
 		$class_wp_cli_capture_exit->setValue( null, $this->prev_capture_exit );
@@ -65,6 +68,7 @@ class ComposerJsonTest extends TestCase {
 	public function test_create_default_composer_json() {
 		$create_default_composer_json = new \ReflectionMethod( 'Package_Command', 'create_default_composer_json' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$create_default_composer_json->setAccessible( true );
 		}
 
@@ -109,6 +113,7 @@ class ComposerJsonTest extends TestCase {
 
 		$get_composer_json_path = new \ReflectionMethod( 'Package_Command', 'get_composer_json_path' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$get_composer_json_path->setAccessible( true );
 		}
 
@@ -161,6 +166,7 @@ class ComposerJsonTest extends TestCase {
 
 		$get_composer_json_path_backup_decoded = new \ReflectionMethod( 'Package_Command', 'get_composer_json_path_backup_decoded' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$get_composer_json_path_backup_decoded->setAccessible( true );
 		}
 
@@ -218,6 +224,7 @@ class ComposerJsonTest extends TestCase {
 		file_put_contents( $this->temp_dir . 'vendor/composer/installed.json', '{"packages":[{"name":"vendor/command","version":"1.0.0"},{"name":"vendor/dependency","version":"2.0.0"}]}' );
 		$method = new ReflectionMethod( 'Package_Command', 'get_installed_packages' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$method->setAccessible( true );
 		}
 		try {
@@ -236,6 +243,7 @@ class ComposerJsonTest extends TestCase {
 	public function test_sync_root_metadata_updates_version_and_excludes_required_from_replace() {
 		$method = new \ReflectionMethod( 'Package_Command', 'sync_root_metadata' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$method->setAccessible( true );
 		}
 

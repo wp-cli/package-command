@@ -46,6 +46,7 @@ class PackageAuthTest extends TestCase {
 		$package = new Package_Command();
 		$method  = new \ReflectionMethod( 'Package_Command', 'set_composer_auth_env_var' );
 		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated
 			$method->setAccessible( true );
 		}
 		$method->invoke( $package );
