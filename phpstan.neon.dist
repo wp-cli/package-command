@@ -3,12 +3,16 @@ parameters:
   paths:
     - src
     - package-command.php
+    - tests
+  excludePaths:
+    analyse:
+      - tests/phpstan/scan-files.php
+      - tests/phpunit/fixtures
   scanDirectories:
     - vendor/wp-cli/wp-cli/php
   scanFiles:
     - vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
     - tests/phpstan/scan-files.php
+    - vendor/wp-cli/wp-cli-tests/tests/bootstrap.php
+    - vendor/wp-cli/wp-cli-tests/tests/includes/TestCase.php
   treatPhpDocTypesAsCertain: false
-  ignoreErrors:
-    # WP_CLI_VERSION is defined in wp-cli core at runtime
-    - '#Constant WP_CLI_VERSION not found#'
