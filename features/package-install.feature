@@ -1575,15 +1575,16 @@ Feature: Install WP-CLI packages
       """
     When I run `php create-malicious-package-zip.php`
 
-    And I try `wp package install traversal.zip`
+    # Use a dedicated packages directory so packages installed by other scenarios don't interfere.
+    And I try `WP_CLI_PACKAGES_DIR=packages wp package install traversal.zip`
     Then the return code should be 1
     And STDERR should contain:
       """
       Error: Invalid package name '..':
       """
     And STDOUT should be empty
-    And the {PACKAGE_PATH}vendor/autoload.php file should not exist
-    And the {PACKAGE_PATH}local directory should not exist
+    And the packages/vendor/autoload.php file should not exist
+    And the packages/local directory should not exist
 
   @github-api
   Scenario: Install package with --no-interaction fails fast on Git authentication errors
