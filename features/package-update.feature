@@ -278,8 +278,18 @@ Feature: Update WP-CLI packages
       """
 
     # Simulate a composer.json left behind by WP-CLI 2.12.0 before upgrading to 3.x.
-    When I run `wp eval '$p = "{PACKAGE_PATH}composer.json"; file_put_contents( $p, preg_replace( "/\"version\": \"[^\"]+\"/", "\"version\": \"2.12.0\"", file_get_contents( $p ), 1 ) );' --skip-wordpress`
-    Then the return code should be 0
+    # The PHP is in a file, as cmd.exe on Windows strips the `^` from the regex when passed inline.
+    Given a set-stale-version.php file:
+      """
+      <?php
+      $p = WP_CLI::get_runner()->get_packages_dir_path() . 'composer.json';
+      file_put_contents( $p, preg_replace( '/"version": "[^"]+"/', '"version": "2.12.0"', file_get_contents( $p ), 1 ) );
+      """
+    When I run `wp eval-file set-stale-version.php --skip-wordpress`
+    Then the {PACKAGE_PATH}composer.json file should contain:
+      """
+      "version": "2.12.0"
+      """
 
     When I run `wp package update`
     Then STDOUT should contain:
@@ -321,8 +331,23 @@ Feature: Update WP-CLI packages
       """
 
     # Simulate an older 2.x package constraint alongside a stale 2.12.0 root version.
-    When I run `wp eval 'file_put_contents( "local-v2-only-pkg/composer.json", str_replace( "^3.0", "^2.0", file_get_contents( "local-v2-only-pkg/composer.json" ) ) ); $p = "{PACKAGE_PATH}composer.json"; file_put_contents( $p, preg_replace( "/\"version\": \"[^\"]+\"/", "\"version\": \"2.12.0\"", file_get_contents( $p ), 1 ) );' --skip-wordpress`
-    Then the return code should be 0
+    # The PHP is in a file, as cmd.exe on Windows strips the `^` from the regex when passed inline.
+    Given a set-stale-version.php file:
+      """
+      <?php
+      file_put_contents( 'local-v2-only-pkg/composer.json', str_replace( '^3.0', '^2.0', file_get_contents( 'local-v2-only-pkg/composer.json' ) ) );
+      $p = WP_CLI::get_runner()->get_packages_dir_path() . 'composer.json';
+      file_put_contents( $p, preg_replace( '/"version": "[^"]+"/', '"version": "2.12.0"', file_get_contents( $p ), 1 ) );
+      """
+    When I run `wp eval-file set-stale-version.php --skip-wordpress`
+    Then the local-v2-only-pkg/composer.json file should contain:
+      """
+      "wp-cli/wp-cli": "^2.0"
+      """
+    And the {PACKAGE_PATH}composer.json file should contain:
+      """
+      "version": "2.12.0"
+      """
 
     When I try `wp package update`
     Then the return code should be 1
