@@ -1601,3 +1601,69 @@ Feature: Install WP-CLI packages
       """
     # Git should report it couldn't authenticate, not prompt
     And STDOUT should match /fatal:|Could not read from remote repository|Repository not found/
+
+  Scenario: Resolve composer.json from GitLab and GitHub URLs with mixed-case hosts
+    Given an empty directory
+    And a mock-git-hosts.php file:
+      """
+      <?php
+      // Answer expected GitLab and GitHub requests offline and fail on any unexpected URL.
+      WP_CLI::add_hook(
+          'http_request_options',
+          static function ( $options ) {
+              $options['transport'] = new class() implements \WpOrg\Requests\Transport {
+                  public function request( $url, $headers = [], $data = [], $options = [] ) {
+                      $responses = [
+                          'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'       => '{}',
+                          'https://api.github.com/repos/vendor/MyRepo'                         => '{"default_branch":"main"}',
+                          'https://raw.githubusercontent.com/vendor/MyRepo/main/composer.json' => '{}',
+                      ];
+                      if ( ! isset( $responses[ $url ] ) ) {
+                          throw new RuntimeException( "Unexpected HTTP request: {$url}" );
+                      }
+                      return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" . $responses[ $url ];
+                  }
+                  public function request_multiple( $requests, $options ) {
+                      return [];
+                  }
+                  public static function test( $capabilities = [] ) {
+                      return true;
+                  }
+              };
+              return $options;
+          }
+      );
+      """
+
+    # `wp package` is a protected command, so load the mock via WP_CLI_REQUIRE rather than wp-cli.yml.
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://GitLab.com/group/sub/MyRepo.git:dev-main`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install git@GitLab.com:group/sub/MyRepo.git:dev-main`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://GITLAB.COM:secret@GitLab.com/group/sub/MyRepo.git:dev-main`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://GitHub.com/vendor/MyRepo.git`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://raw.githubusercontent.com/vendor/MyRepo/main/composer.json'.
+      """
+    And STDOUT should be empty

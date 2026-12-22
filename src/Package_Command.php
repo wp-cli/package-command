@@ -1434,12 +1434,29 @@ class Package_Command extends WP_CLI_Command {
 	 * @return string Package name.
 	 */
 	private function check_git_package_name( $package_name, $url = '', $version = '', $insecure = false ) {
-		if ( $url && ( ( 'gitlab.com' === strtolower( (string) Utils\parse_url( $url, PHP_URL_HOST ) ) ) || ( 0 === stripos( $url, 'git@gitlab.com:' ) ) ) ) {
-			$matches = [];
-			if ( 1 !== preg_match( '#gitlab\.com[:/](.*?)\.git$#i', $url, $matches ) || '' === $matches[1] ) {
-				WP_CLI::error( "Couldn't parse package name from expected path '<name>/<package>'." );
+		if ( '' !== $url ) {
+			$project_name = null;
+			$matches      = [];
+
+			// Check SCP-style SSH URLs before parse_url(), which treats a numeric group (e.g. git@gitlab.com:1234/repo.git) as a port.
+			if ( 0 === stripos( $url, 'git@gitlab.com:' ) ) {
+				$project_name = 1 === preg_match( '#^git@gitlab\.com:(.+)\.git$#iD', $url, $matches )
+					? ltrim( $matches[1], '/' )
+					: '';
+			} elseif ( 'gitlab.com' === strtolower( (string) Utils\parse_url( $url, PHP_URL_HOST ) ) ) {
+				$path         = ltrim( (string) Utils\parse_url( $url, PHP_URL_PATH ), '/' );
+				$project_name = 1 === preg_match( '#^(.+)\.git$#iD', $path, $matches )
+					? $matches[1]
+					: '';
 			}
-			return $this->check_gitlab_package_name( $matches[1], $version, $insecure );
+
+			if ( null !== $project_name ) {
+				if ( '' === $project_name || 1 !== preg_match( '#^[^:/]+(?:/[^:/]+)+$#D', $project_name ) ) {
+					WP_CLI::error( "Couldn't parse package name from expected path '<name>/<package>'." );
+				}
+
+				return $this->check_gitlab_package_name( $project_name, $version, $insecure );
+			}
 		}
 
 		return $this->check_github_package_name( $package_name, $version, $insecure );
