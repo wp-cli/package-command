@@ -224,7 +224,7 @@ class JsonManipulator
         $decoded = self::parseJson($this->contents);
 
         $subName = null;
-        if (in_array($mainNode, array('config', 'extra')) && false !== strpos($name, '.')) {
+        if (in_array($mainNode, array('config', 'extra'), true) && false !== strpos($name, '.')) {
             list($name, $subName) = explode('.', $name, 2);
         }
 
@@ -268,12 +268,10 @@ class JsonManipulator
             return false;
         }
 
-        $that = $this;
-
         // child exists
         $childRegex = '{'.self::$DEFINES.'(?P<start>"'.preg_quote($name).'"\s*:\s*)(?P<content>(?&json))(?P<end>,?)}x';
         if ($this->pregMatch($childRegex, $children, $matches)) {
-            $children = preg_replace_callback($childRegex, function ($matches) use ($subName, $value, $that) {
+            $children = preg_replace_callback($childRegex, function ($matches) use ($subName, $value) {
                 if ($subName !== null) {
                     $curVal = json_decode($matches['content'], true);
                     if (!is_array($curVal)) {
@@ -283,7 +281,7 @@ class JsonManipulator
                     $value = $curVal;
                 }
 
-                return $matches['start'] . $that->format($value, 1) . $matches['end'];
+                return $matches['start'] . $this->format($value, 1) . $matches['end'];
             }, $children);
         } else {
             $this->pregMatch('#^{ \s*? (?P<content>\S+.*?)? (?P<trailingspace>\s*) }$#sx', $children, $match);
@@ -377,7 +375,7 @@ class JsonManipulator
         }
 
         $subName = null;
-        if (in_array($mainNode, array('config', 'extra')) && false !== strpos($name, '.')) {
+        if (in_array($mainNode, array('config', 'extra'), true) && false !== strpos($name, '.')) {
             list($name, $subName) = explode('.', $name, 2);
         }
 
@@ -393,9 +391,9 @@ class JsonManipulator
             // find best match for the value of "name"
             if (preg_match_all('{'.self::$DEFINES.'"'.$nameRegex.'"\s*:\s*(?:(?&json))}x', $children, $matches)) {
                 $bestMatch = '';
-                foreach ($matches[0] as $match) {
-                    if (strlen($bestMatch) < strlen($match)) {
-                        $bestMatch = $match;
+                foreach ($matches[0] as $candidateMatch) {
+                    if (strlen($bestMatch) < strlen($candidateMatch)) {
+                        $bestMatch = $candidateMatch;
                     }
                 }
                 $childrenClean = preg_replace('{,\s*'.preg_quote($bestMatch).'}', '', $children, -1, $count); // WP_CLI: As the preg_match_all() above is case-sensitive, so should this be.
@@ -430,13 +428,12 @@ class JsonManipulator
             return true;
         }
 
-        $that = $this;
-        $this->contents = preg_replace_callback($nodeRegex, function ($matches) use ($that, $name, $subName, $childrenClean) {
+        $this->contents = preg_replace_callback($nodeRegex, function ($matches) use ($name, $subName, $childrenClean) {
             if ($subName !== null) {
                 $curVal = json_decode($matches['content'], true);
                 if (is_array($curVal) && isset($curVal[$name]) && is_array($curVal[$name])) {
                     unset($curVal[$name][$subName]);
-                    $childrenClean = $that->format($curVal, 0);
+                    $childrenClean = $this->format($curVal, 0);
                 }
             }
 
