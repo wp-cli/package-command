@@ -9,8 +9,15 @@ require_once VENDOR_DIR . '/wp-cli/wp-cli/php/class-wp-cli.php';
 
 class ComposerPharTest extends TestCase {
 
-	private $environment;
-	private $directory;
+	/**
+	 * @var array<string, string|false>
+	 */
+	private $environment = [];
+
+	/**
+	 * @var string
+	 */
+	private $directory = '';
 
 	public function set_up() {
 		parent::set_up();
@@ -34,7 +41,7 @@ class ComposerPharTest extends TestCase {
 		parent::tear_down();
 	}
 
-	public function test_phar_command_and_php_arguments() {
+	public function test_phar_command_and_php_arguments(): void {
 		$binary = $this->directory . '/composer.phar';
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $binary );
 		putenv( 'WP_CLI_PHP_ARGS=-d memory_limit=123M' );
@@ -50,7 +57,7 @@ class ComposerPharTest extends TestCase {
 		$this->assertSame( [ $resolved, 'outdated', '--format=json', '--working-dir=' . $this->directory, '--no-interaction', '--no-ansi' ], $argv );
 	}
 
-	public function test_executable_does_not_use_php_arguments() {
+	public function test_executable_does_not_use_php_arguments(): void {
 		$binary = $this->directory . '/composer';
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $binary );
 		putenv( 'WP_CLI_PHP_ARGS=-d memory_limit=123M' );
@@ -59,14 +66,14 @@ class ComposerPharTest extends TestCase {
 		$this->assertFalse( strpos( $command, 'memory_limit' ) );
 	}
 
-	public function test_unreadable_override() {
+	public function test_unreadable_override(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $this->directory . '/missing' );
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'WP_CLI_COMPOSER_BINARY is not readable:' );
 		( new ComposerPhar() )->locate();
 	}
 
-	public function test_child_environment_and_quiet_exit_status() {
+	public function test_child_environment_and_quiet_exit_status(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $this->directory . '/composer.phar' );
 		putenv( 'WP_CLI_PHP_ARGS' );
 		putenv( 'COMPOSER_AUTH={"test":"inherited"}' );
@@ -76,14 +83,14 @@ class ComposerPharTest extends TestCase {
 		$this->assertSame( 7, ( new ComposerPhar() )->run( [ 'update' ], $this->directory, true ) );
 	}
 
-	public function test_invalid_json() {
+	public function test_invalid_json(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $this->directory . '/composer.phar' );
 		file_put_contents( $this->directory . '/composer.phar', '<?php echo "invalid";' );
 		$this->expectException( RuntimeException::class );
 		( new ComposerPhar() )->run_json( [ 'outdated' ], $this->directory );
 	}
 
-	public function test_both_streams_are_logged_without_ansi_or_empty_lines() {
+	public function test_both_streams_are_logged_without_ansi_or_empty_lines(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $this->directory . '/composer.phar' );
 		putenv( 'WP_CLI_PHP_ARGS' );
 		file_put_contents( $this->directory . '/composer.phar', '<?php fwrite(STDOUT, "\\033[32mstdout\\033[0m  \\n\\n"); fwrite(STDERR, "stderr  \\nlast line");' );
@@ -102,18 +109,18 @@ class ComposerPharTest extends TestCase {
 			$this->assertSame( [ '', 'last line', 'stderr', 'stdout' ], $lines );
 			$this->assertSame( '', $logger->stderr );
 		} finally {
-			WP_CLI::set_logger( $previous );
+			$property->setValue( null, $previous );
 		}
 	}
 
-	public function test_nonzero_json_exit() {
+	public function test_nonzero_json_exit(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY=' . $this->directory . '/composer.phar' );
 		file_put_contents( $this->directory . '/composer.phar', '<?php echo "{}"; exit(2);' );
 		$this->expectException( RuntimeException::class );
 		( new ComposerPhar() )->run_json( [ 'outdated' ], $this->directory );
 	}
 
-	public function test_stale_version_list_falls_back_to_cached_phar() {
+	public function test_stale_version_list_falls_back_to_cached_phar(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY' );
 		$cache_dir = $this->directory . '/cache';
 		$requests  = [];
@@ -136,7 +143,7 @@ class ComposerPharTest extends TestCase {
 		}
 	}
 
-	public function test_download_is_published_to_the_cache() {
+	public function test_download_is_published_to_the_cache(): void {
 		putenv( 'WP_CLI_COMPOSER_BINARY' );
 		$cache_dir = $this->directory . '/cache';
 		$phar      = '<?php echo "composer";';
@@ -146,7 +153,7 @@ class ComposerPharTest extends TestCase {
 				if ( ComposerPhar::VERSIONS_URL === $url ) {
 					return (object) [ 'body' => self::versions_json() ];
 				}
-				if ( isset( $options['filename'] ) ) {
+				if ( isset( $options['filename'] ) && is_string( $options['filename'] ) ) {
 					file_put_contents( $options['filename'], $phar );
 					return (object) [ 'body' => '' ];
 				}
@@ -163,8 +170,8 @@ class ComposerPharTest extends TestCase {
 		}
 	}
 
-	private static function versions_json() {
-		return json_encode(
+	private static function versions_json(): string {
+		return (string) json_encode(
 			[
 				'stable' => [
 					[
@@ -176,11 +183,26 @@ class ComposerPharTest extends TestCase {
 		);
 	}
 
-	private function composer_phar( $cache_dir, callable $request ) {
+	/**
+	 * @param string                                                       $cache_dir Cache directory.
+	 * @param callable(string, array<string, mixed>): object{body: string} $request   Request stub.
+	 */
+	private function composer_phar( string $cache_dir, callable $request ): ComposerPhar {
 		return new class( new WP_CLI\FileCache( $cache_dir, 15552000, 314572800 ), $request ) extends ComposerPhar {
+			/**
+			 * @var WP_CLI\FileCache
+			 */
 			private $file_cache;
+
+			/**
+			 * @var callable(string, array<string, mixed>): object{body: string}
+			 */
 			private $request;
 
+			/**
+			 * @param WP_CLI\FileCache                                             $file_cache Cache instance.
+			 * @param callable(string, array<string, mixed>): object{body: string} $request    Request stub.
+			 */
 			public function __construct( $file_cache, $request ) {
 				parent::__construct();
 				$this->file_cache = $file_cache;
@@ -197,7 +219,7 @@ class ComposerPharTest extends TestCase {
 		};
 	}
 
-	private function remove_cache( $cache_dir ) {
+	private function remove_cache( string $cache_dir ): void {
 		array_map( 'unlink', glob( $cache_dir . '/composer/*' ) ?: [] );
 		rmdir( $cache_dir . '/composer' );
 		rmdir( $cache_dir );

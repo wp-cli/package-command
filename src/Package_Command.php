@@ -69,7 +69,7 @@ class Package_Command extends WP_CLI_Command {
 	/**
 	 * Default author data used while creating default WP-CLI packages composer.json.
 	 *
-	 * @var array
+	 * @var array{name: string, email: string}
 	 */
 	private $author_data = [
 		'name'  => 'WP-CLI',
@@ -78,7 +78,7 @@ class Package_Command extends WP_CLI_Command {
 
 	/**
 	 * Default repository data used while creating default WP-CLI packages composer.json.
-	 * @var array
+	 * @var array{type: string, url: string, canonical: bool}
 	 */
 	private $composer_type_package = [
 		'type'      => 'composer',
@@ -141,6 +141,10 @@ class Package_Command extends WP_CLI_Command {
 	 *       description: WP-CLI command for using the WordPress HTTP API
 	 *       authors: Evan Mattson
 	 *       version: dev-main
+	 *
+	 * @param array<string>                           $_          Positional arguments. Unused.
+	 * @param array{fields?: string, format?: string} $assoc_args Associative arguments.
+	 * @return void
 	 */
 	public function browse( $_, $assoc_args ) {
 		$this->set_composer_auth_env_var();
@@ -222,6 +226,10 @@ class Package_Command extends WP_CLI_Command {
 	 *
 	 *     # Install a package in a .zip file.
 	 *     $ wp package install google-sitemap-generator-cli.zip
+	 *
+	 * @param array<string>                             $args       Positional arguments.
+	 * @param array{insecure?: bool, interaction?: bool} $assoc_args Associative arguments.
+	 * @return void
 	 */
 	public function install( $args, $assoc_args ) {
 		list( $package_name ) = $args;
@@ -386,7 +394,7 @@ class Package_Command extends WP_CLI_Command {
 		// Add the 'require' to composer.json
 		WP_CLI::log( sprintf( 'Updating %s to require the package...', Path::normalize( $json_path ) ) );
 		$json_manipulator    = new JsonManipulator( $composer_backup );
-		$required_packages   = array_keys( is_array( $composer_backup_decoded['require'] ?? null ) ? $composer_backup_decoded['require'] : [] );
+		$required_packages   = array_map( 'strval', array_keys( is_array( $composer_backup_decoded['require'] ?? null ) ? $composer_backup_decoded['require'] : [] ) );
 		$required_packages[] = $package_name;
 		$this->sync_root_metadata( $json_manipulator, $required_packages, $bundled_packages );
 		$json_manipulator->addLink( 'require', $package_name, $version, false /*sortPackages*/, true /*caseInsensitive*/ );
@@ -419,9 +427,12 @@ class Package_Command extends WP_CLI_Command {
 			);
 		}
 		// If the composer file does not contain the current package index repository, refresh the repository definition.
-		if ( empty( $composer_backup_decoded['repositories']['wp-cli']['url'] )
-			|| self::PACKAGE_INDEX_URL !== $composer_backup_decoded['repositories']['wp-cli']['url']
-			|| ( $composer_backup_decoded['repositories']['wp-cli']['canonical'] ?? true ) !== false ) {
+		$wp_cli_repo = is_array( $composer_backup_decoded['repositories'] ?? null ) && is_array( $composer_backup_decoded['repositories']['wp-cli'] ?? null )
+			? $composer_backup_decoded['repositories']['wp-cli']
+			: [];
+		if ( empty( $wp_cli_repo['url'] )
+			|| self::PACKAGE_INDEX_URL !== $wp_cli_repo['url']
+			|| ( $wp_cli_repo['canonical'] ?? true ) !== false ) {
 			WP_CLI::log( 'Updating package index repository url...' );
 			$json_manipulator->addRepository(
 				'wp-cli',
@@ -510,6 +521,10 @@ class Package_Command extends WP_CLI_Command {
 	 *     +-----------------------+------------------+----------+--------+----------------+
 	 *
 	 * @subcommand list
+	 *
+	 * @param array<string>                                                       $args       Positional arguments. Unused.
+	 * @param array{fields?: string, format?: string, 'skip-update-check'?: bool} $assoc_args Associative arguments.
+	 * @return void
 	 */
 	public function list_( $args, $assoc_args ) {
 		$this->set_composer_auth_env_var();
@@ -539,6 +554,9 @@ class Package_Command extends WP_CLI_Command {
 	 *     # Change directory to package path.
 	 *     $ cd $(wp package path) && pwd
 	 *     /home/vagrant/.wp-cli/packages
+	 *
+	 * @param array<string> $args Positional arguments.
+	 * @return void
 	 */
 	public function path( $args ) {
 		$packages_dir = WP_CLI::get_runner()->get_packages_dir_path();
@@ -607,6 +625,10 @@ class Package_Command extends WP_CLI_Command {
 	 *     # Get the version of a package.
 	 *     $ wp package get wp-cli/server-command --fields=version --format=json
 	 *     {"version":"dev-main"}
+	 *
+	 * @param array<string>                                                       $args       Positional arguments.
+	 * @param array{fields?: string, format?: string, 'skip-update-check'?: bool} $assoc_args Associative arguments.
+	 * @return void
 	 */
 	public function get( $args, $assoc_args ) {
 		list( $package_name ) = $args;
@@ -680,6 +702,7 @@ class Package_Command extends WP_CLI_Command {
 	 *
 	 * @param array<string>                             $args       Positional arguments. One or more package names to update.
 	 * @param array{interaction?: bool, insecure?: bool} $assoc_args Associative arguments.
+	 * @return void
 	 */
 	public function update( $args, $assoc_args = [] ) {
 		$interaction = (bool) Utils\get_flag_value( $assoc_args, 'interaction', true );
@@ -715,7 +738,7 @@ class Package_Command extends WP_CLI_Command {
 		$previous_version  = isset( $composer_backup_decoded['version'] ) && is_string( $composer_backup_decoded['version'] ) ? $composer_backup_decoded['version'] : '';
 		$current_version   = self::get_wp_cli_version_composer();
 		$bundled_packages  = self::get_bundled_packages();
-		$required_packages = array_keys( is_array( $composer_backup_decoded['require'] ?? null ) ? $composer_backup_decoded['require'] : [] );
+		$required_packages = array_map( 'strval', array_keys( is_array( $composer_backup_decoded['require'] ?? null ) ? $composer_backup_decoded['require'] : [] ) );
 
 		foreach ( $required_packages as $required_package ) {
 			$lc_name = strtolower( $required_package );
@@ -832,6 +855,10 @@ class Package_Command extends WP_CLI_Command {
 	 *     Removing repository details from /home/person/.wp-cli/packages/composer.json
 	 *     Removing package directories and regenerating autoloader...
 	 *     Success: Uninstalled package.
+	 *
+	 * @param array<string>                             $args       Positional arguments.
+	 * @param array{insecure?: bool, interaction?: bool} $assoc_args Associative arguments.
+	 * @return void
 	 */
 	public function uninstall( $args, $assoc_args ) {
 		list( $package_name ) = $args;
@@ -913,6 +940,10 @@ class Package_Command extends WP_CLI_Command {
 	 *     1
 	 *
 	 * @subcommand is-installed
+	 *
+	 * @param array<string>        $args       Positional arguments.
+	 * @param array<string, mixed> $assoc_args Associative arguments. Unused.
+	 * @return void
 	 */
 	public function is_installed( $args, $assoc_args ) {
 		list( $package_name ) = $args;
@@ -922,7 +953,8 @@ class Package_Command extends WP_CLI_Command {
 	/**
 	 * Gets all of the community packages.
 	 *
-	 * @return array
+	 * @param bool $insecure Optional. Whether to insecurely retry downloads that failed TLS handshake. Defaults to false.
+	 * @return array<string, array{name: string, description: string, authors: string, versions: list<int|string>}>
 	 */
 	private function get_community_packages( $insecure = false ) {
 		static $community_packages;
@@ -941,9 +973,10 @@ class Package_Command extends WP_CLI_Command {
 	/**
 	 * Displays a set of packages
 	 *
-	 * @param string $context
-	 * @param array $packages
-	 * @param array $assoc_args
+	 * @param 'list'|'browse'                                                                                                                                                             $context
+	 * @param array<array-key, array{name: string, description: string, authors: string, version?: string, full_version?: string, source_reference?: string, versions?: list<int|string>}> $packages
+	 * @param array{fields?: string, format?: string, 'skip-update-check'?: bool}                                                                                                         $assoc_args
+	 * @return void
 	 */
 	private function show_packages( $context, $packages, $assoc_args ) {
 		$default_fields = [];
@@ -975,7 +1008,7 @@ class Package_Command extends WP_CLI_Command {
 		foreach ( $packages as $package ) {
 			$package_output = InstalledPackages::with_update( $package, $outdated );
 			if ( 'browse' === $context ) {
-				$package_output['version'] = implode( ', ', $package['versions'] );
+				$package_output['version'] = implode( ', ', $package['versions'] ?? [] );
 			}
 			$package_output['pretty_name'] = $package['name']; // Deprecated but kept for BC with package-command 1.0.8.
 			$list[ $package['name'] ]      = $package_output;
@@ -985,13 +1018,18 @@ class Package_Command extends WP_CLI_Command {
 		if ( 'ids' === $assoc_args['format'] ) {
 			$list = array_keys( $list );
 		}
-		Utils\format_items( $assoc_args['format'], $list, $assoc_args['fields'] );
+		$format_args = [
+			'format' => $assoc_args['format'],
+			'fields' => $assoc_args['fields'],
+		];
+		$formatter   = new \WP_CLI\Formatter( $format_args );
+		$formatter->display_items( $list );
 	}
 
 	/**
 	 * Runs one update check for all direct dependencies.
 	 *
-	 * @return array|null Null on failure.
+	 * @return array<mixed>|null Null on failure.
 	 */
 	private function get_outdated_packages() {
 		try {
@@ -1017,6 +1055,7 @@ class Package_Command extends WP_CLI_Command {
 	 * @param string $package_name Name of the package to get.
 	 * @param bool   $insecure     Optional. Whether to insecurely retry downloads that failed TLS handshake. Defaults
 	 *                             to false.
+	 * @return string|false Package name or git URL, or false if not found.
 	 */
 	private function get_package_by_shortened_identifier( $package_name, $insecure = false ) {
 		// Check the package index first, so we don't break existing behavior.
@@ -1063,15 +1102,17 @@ class Package_Command extends WP_CLI_Command {
 
 	/**
 	 * Gets the installed community packages.
+	 *
+	 * @return list<array{name: string, description: string, authors: string, version: string, full_version: string, source_reference: string}>
 	 */
 	private function get_installed_packages() {
 		$path     = $this->get_composer_json_path();
-		$existing = json_decode( file_get_contents( $path ), true );
+		$existing = json_decode( (string) file_get_contents( $path ), true );
 		if ( ! is_array( $existing ) ) {
 			WP_CLI::error( 'Failed to get composer instance: Parse error in ' . $path . ': ' . json_last_error_msg() );
 		}
 
-		$installed_package_keys = ! empty( $existing['require'] ) ? array_keys( $existing['require'] ) : [];
+		$installed_package_keys = ! empty( $existing['require'] ) && is_array( $existing['require'] ) ? array_map( 'strval', array_keys( $existing['require'] ) ) : [];
 		if ( empty( $installed_package_keys ) ) {
 			return [];
 		}
@@ -1092,6 +1133,9 @@ class Package_Command extends WP_CLI_Command {
 
 	/**
 	 * Gets an installed package by its name.
+	 *
+	 * @param string $package_name Package name to look up.
+	 * @return array{name: string, description: string, authors: string, version: string, full_version: string, source_reference: string}|false
 	 */
 	private function get_installed_package_by_name( $package_name ) {
 		foreach ( $this->get_installed_packages() as $package ) {
@@ -1110,18 +1154,18 @@ class Package_Command extends WP_CLI_Command {
 	 * Gets the name of the package from the composer.json in a directory path
 	 *
 	 * @param string $dir_package
-	 * @return array Two-element array containing package name and version.
+	 * @return array{0: string, 1: string} Two-element array containing package name and version.
 	 */
 	private static function get_package_name_and_version_from_dir_package( $dir_package ) {
 		$composer_file = Path::normalize( $dir_package . '/composer.json' );
 		if ( ! file_exists( $composer_file ) ) {
 			WP_CLI::error( sprintf( "Invalid package: composer.json file '%s' not found.", $composer_file ) );
 		}
-		$composer_data = json_decode( file_get_contents( $composer_file ), true );
-		if ( null === $composer_data ) {
+		$composer_data = json_decode( (string) file_get_contents( $composer_file ), true );
+		if ( ! is_array( $composer_data ) ) {
 			WP_CLI::error( sprintf( "Invalid package: failed to parse composer.json file '%s' as json.", $composer_file ) );
 		}
-		if ( empty( $composer_data['name'] ) ) {
+		if ( empty( $composer_data['name'] ) || ! is_string( $composer_data['name'] ) ) {
 			WP_CLI::error( sprintf( "Invalid package: no name in composer.json file '%s'.", $composer_file ) );
 		}
 		$package_name = $composer_data['name'];
@@ -1130,7 +1174,7 @@ class Package_Command extends WP_CLI_Command {
 			WP_CLI::error( sprintf( "Invalid package name '%s': %s", $package_name, $naming_error ) );
 		}
 		$version = self::DEFAULT_DEV_BRANCH_CONSTRAINTS;
-		if ( ! empty( $composer_data['version'] ) ) {
+		if ( ! empty( $composer_data['version'] ) && is_string( $composer_data['version'] ) ) {
 			$version = $composer_data['version'];
 		}
 		return [ $package_name, $version ];
@@ -1178,6 +1222,8 @@ class Package_Command extends WP_CLI_Command {
 
 	/**
 	 * Gets the absolute path to the WP-CLI packages composer.json.
+	 *
+	 * @return string
 	 */
 	private function get_composer_json_path() {
 		static $composer_path;
@@ -1198,6 +1244,8 @@ class Package_Command extends WP_CLI_Command {
 
 	/**
 	 * Gets the WP-CLI version for composer.json
+	 *
+	 * @return string
 	 */
 	private static function get_wp_cli_version_composer() {
 		preg_match( '#^[0-9\.]+(-(alpha|beta)[^-]{0,})?#', WP_CLI_VERSION, $matches );
@@ -1226,6 +1274,7 @@ class Package_Command extends WP_CLI_Command {
 	 * @param JsonManipulator       $json_manipulator  Manipulator for packages composer.json.
 	 * @param array<int, string>    $required_packages Package names present in `require`.
 	 * @param array<string, string> $bundled_packages  Bundled WP-CLI command packages.
+	 * @return void
 	 */
 	private function sync_root_metadata( JsonManipulator $json_manipulator, array $required_packages, array $bundled_packages ) {
 		$json_manipulator->addMainKey( 'name', 'wp-cli/wp-cli' );
@@ -1253,7 +1302,7 @@ class Package_Command extends WP_CLI_Command {
 		if ( ! is_dir( $composer_dir ) ) {
 			if ( ! @mkdir( $composer_dir, 0755, true ) ) { // @codingStandardsIgnoreLine
 				$error = error_get_last();
-				WP_CLI::error( sprintf( "Composer directory '%s' for packages couldn't be created: %s", $composer_dir, $error['message'] ) );
+				WP_CLI::error( sprintf( "Composer directory '%s' for packages couldn't be created: %s", $composer_dir, $error['message'] ?? '' ) );
 			}
 		}
 
@@ -1331,6 +1380,7 @@ class Package_Command extends WP_CLI_Command {
 	 * @param string $version      Optional. Package version. Defaults to empty string.
 	 * @param bool   $insecure     Optional. Whether to insecurely retry downloads that failed TLS handshake. Defaults
 	 *                             to false.
+	 * @return string Package name.
 	 */
 	private function check_github_package_name( $package_name, $version = '', $insecure = false ) {
 		$github_token = getenv( 'GITHUB_TOKEN' ); // Use GITHUB_TOKEN if available to avoid authorization failures or rate-limiting.
@@ -1356,10 +1406,10 @@ class Package_Command extends WP_CLI_Command {
 
 		// Convert composer.json JSON to Array.
 		$composer_content_as_array = json_decode( $response->body, true );
-		if ( null === $composer_content_as_array ) {
+		if ( ! is_array( $composer_content_as_array ) ) {
 			WP_CLI::error( sprintf( "Failed to parse '%s' as json.", $raw_content_url ) );
 		}
-		if ( empty( $composer_content_as_array['name'] ) ) {
+		if ( empty( $composer_content_as_array['name'] ) || ! is_string( $composer_content_as_array['name'] ) ) {
 			WP_CLI::error( sprintf( "Invalid package: no name in composer.json file '%s'.", $raw_content_url ) );
 		}
 
@@ -1383,12 +1433,13 @@ class Package_Command extends WP_CLI_Command {
 	 * @param string $version      Optional. Package version. Defaults to empty string.
 	 * @param bool   $insecure     Optional. Whether to insecurely retry downloads that failed TLS handshake. Defaults
 	 *                             to false.
+	 * @return string Package name.
 	 */
 	private function check_git_package_name( $package_name, $url = '', $version = '', $insecure = false ) {
 		if ( $url && ( ( 'gitlab.com' === strtolower( (string) Utils\parse_url( $url, PHP_URL_HOST ) ) ) || ( 0 === strpos( $url, 'git@gitlab.com:' ) ) ) ) {
 			$matches = [];
 			preg_match( '#gitlab.com[:/](.*?)\.git#', $url, $matches );
-			return $this->check_gitlab_package_name( $matches[1], $version, $insecure );
+			return $this->check_gitlab_package_name( $matches[1] ?? $package_name, $version, $insecure );
 		}
 
 		return $this->check_github_package_name( $package_name, $version, $insecure );
@@ -1401,6 +1452,7 @@ class Package_Command extends WP_CLI_Command {
 	 * @param string $version      Optional. Package version. Defaults to empty string.
 	 * @param bool   $insecure     Optional. Whether to insecurely retry downloads that failed TLS handshake. Defaults
 	 *                             to false.
+	 * @return string Package name.
 	 */
 	private function check_gitlab_package_name( $project_name, $version = '', $insecure = false ) {
 		$options = [ 'insecure' => $insecure ];
@@ -1410,7 +1462,7 @@ class Package_Command extends WP_CLI_Command {
 
 		$matches = [];
 		preg_match( '#([^:\/]+\/[^\/]+$)#', $project_name, $matches );
-		$package_name = $matches[1];
+		$package_name = $matches[1] ?? $project_name;
 
 		$gitlab_token = getenv( 'GITLAB_TOKEN' ); // Use GITLAB_TOKEN if available to avoid authorization failures or rate-limiting.
 		$response     = Utils\http_request( 'GET', $raw_content_public_url, null /*data*/, [], $options );
@@ -1420,7 +1472,7 @@ class Package_Command extends WP_CLI_Command {
 			return $package_name;
 		}
 
-		if ( strpos( $response->headers['content-type'], 'text/html' ) === 0 ) {
+		if ( 0 === strpos( $response->headers['content-type'] ?? '', 'text/html' ) ) {
 			$headers  = $gitlab_token ? [ 'PRIVATE-TOKEN' => $gitlab_token ] : [];
 			$response = Utils\http_request( 'GET', $raw_content_private_url, null /*data*/, $headers, $options );
 
@@ -1433,10 +1485,10 @@ class Package_Command extends WP_CLI_Command {
 
 		// Convert composer.json JSON to Array.
 		$composer_content_as_array = json_decode( $response->body, true );
-		if ( null === $composer_content_as_array ) {
+		if ( ! is_array( $composer_content_as_array ) ) {
 			WP_CLI::error( sprintf( "Failed to parse '%s' as json.", $response->url ) );
 		}
-		if ( empty( $composer_content_as_array['name'] ) ) {
+		if ( empty( $composer_content_as_array['name'] ) || ! is_string( $composer_content_as_array['name'] ) ) {
 			WP_CLI::error( sprintf( "Invalid package: no name in composer.json file '%s'.", $response->url ) );
 		}
 
@@ -1454,8 +1506,8 @@ class Package_Command extends WP_CLI_Command {
 	/**
 	 * Get the version to use for raw GitHub request. Very basic.
 	 *
-	 * @string $version Package version.
-	 * @string Version to use for GitHub request.
+	 * @param string $version Package version.
+	 * @return string Version to use for GitHub request.
 	 */
 	private function get_raw_git_version( $version ) {
 		if ( '' === $version ) {
@@ -1510,8 +1562,9 @@ class Package_Command extends WP_CLI_Command {
 
 		if ( 20 !== (int) substr( (string) $response->status_code, 0, 2 )
 			|| JSON_ERROR_NONE !== json_last_error()
-			|| null === $package_data
-			|| ! isset( $package_data->tag_name ) ) {
+			|| ! is_object( $package_data )
+			|| ! isset( $package_data->tag_name )
+			|| ! is_string( $package_data->tag_name ) ) {
 
 			$default_branch = $this->get_github_default_branch( $package_name, $insecure );
 			WP_CLI::warning( "Could not guess stable version from GitHub repository, falling back to {$default_branch} branch" );
@@ -1546,6 +1599,8 @@ class Package_Command extends WP_CLI_Command {
 	/**
 	 * Sets `COMPOSER_AUTH` environment variable (which Composer merges into the config setup when it starts) depending on available environment variables.
 	 * Avoids authorization failures when accessing various sites.
+	 *
+	 * @return void
 	 */
 	private function set_composer_auth_env_var() {
 		$changed       = false;
@@ -1612,14 +1667,14 @@ class Package_Command extends WP_CLI_Command {
 	/**
 	 * Reads the WP-CLI packages composer.json, checking validity and returning array containing its path, contents, and decoded contents.
 	 *
-	 * @return array Indexed array containing the path, the contents, and the decoded contents of the WP-CLI packages composer.json.
+	 * @return array{0: string, 1: string, 2: array<mixed>} Indexed array containing the path, the contents, and the decoded contents of the WP-CLI packages composer.json.
 	 */
 	private function get_composer_json_path_backup_decoded() {
 		$json_path       = $this->get_composer_json_path();
 		$composer_backup = file_get_contents( $json_path );
 		if ( false === $composer_backup ) {
 			$error = error_get_last();
-			WP_CLI::error( sprintf( "Failed to read '%s': %s", $json_path, $error['message'] ) );
+			WP_CLI::error( sprintf( "Failed to read '%s': %s", $json_path, $error['message'] ?? '' ) );
 		}
 		try {
 			$composer_backup_decoded = json_decode( $composer_backup, true );
@@ -1640,6 +1695,7 @@ class Package_Command extends WP_CLI_Command {
 	 * @param string $json_path       Path to composer.json.
 	 * @param string $composer_backup Original contents of composer.json.
 	 * @param bool   &$revert         Flags whether to revert or not.
+	 * @return void
 	 */
 	private function register_revert_shutdown_function( $json_path, $composer_backup, &$revert ) {
 		// Allocate all needed memory beforehand as much as possible.
@@ -1717,7 +1773,7 @@ class Package_Command extends WP_CLI_Command {
 			return 'master';
 		}
 
-		$default_branch = $package_data->default_branch;
+		$default_branch = is_object( $package_data ) && isset( $package_data->default_branch ) ? $package_data->default_branch : null;
 
 		if ( ! is_string( $default_branch ) || empty( $default_branch ) ) {
 			WP_CLI::warning(
@@ -1743,6 +1799,8 @@ class Package_Command extends WP_CLI_Command {
 	 * Note: This uses putenv() which affects the entire PHP process, including
 	 * any Git operations spawned by Composer. This is intentional to ensure
 	 * non-interactive behavior propagates to all child processes.
+	 *
+	 * @return void
 	 */
 	private function set_non_interactive_mode() {
 		// Prevent Git from prompting for credentials

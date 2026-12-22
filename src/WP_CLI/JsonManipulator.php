@@ -132,8 +132,10 @@ class JsonManipulator
 
         if (true === $sortPackages) {
             $requirements = json_decode($links, true);
-            $this->sortPackages($requirements);
-            $links = $this->format($requirements);
+            if (is_array($requirements)) {
+                $this->sortPackages($requirements);
+                $links = $this->format($requirements);
+            }
         }
 
         $this->contents = $matches['start'] . $matches['property'] . $links . $matches['end'];
@@ -419,8 +421,10 @@ class JsonManipulator
             // we have a subname, so we restore the rest of $name
             if ($subName !== null) {
                 $curVal = json_decode($children, true);
-                unset($curVal[$name][$subName]);
-                $this->addSubNode($mainNode, $name, $curVal[$name]);
+                if (is_array($curVal) && isset($curVal[$name]) && is_array($curVal[$name])) {
+                    unset($curVal[$name][$subName]);
+                    $this->addSubNode($mainNode, $name, $curVal[$name]);
+                }
             }
 
             return true;
@@ -430,8 +434,10 @@ class JsonManipulator
         $this->contents = preg_replace_callback($nodeRegex, function ($matches) use ($that, $name, $subName, $childrenClean) {
             if ($subName !== null) {
                 $curVal = json_decode($matches['content'], true);
-                unset($curVal[$name][$subName]);
-                $childrenClean = $that->format($curVal, 0);
+                if (is_array($curVal) && isset($curVal[$name]) && is_array($curVal[$name])) {
+                    unset($curVal[$name][$subName]);
+                    $childrenClean = $that->format($curVal, 0);
+                }
             }
 
             return $matches['start'] . $childrenClean . $matches['end'];

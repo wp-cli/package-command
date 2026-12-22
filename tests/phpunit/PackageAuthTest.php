@@ -4,6 +4,9 @@ use WP_CLI\Tests\TestCase;
 
 class PackageAuthTest extends TestCase {
 
+	/**
+	 * @var array<string, string|false>
+	 */
 	private $env_vars_to_restore = [];
 
 	public function set_up() {
@@ -42,7 +45,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Helper method to invoke the set_composer_auth_env_var method.
 	 */
-	private function invoke_set_composer_auth() {
+	private function invoke_set_composer_auth(): void {
 		$package = new Package_Command();
 		$method  = new \ReflectionMethod( 'Package_Command', 'set_composer_auth_env_var' );
 		if ( PHP_VERSION_ID < 80100 ) {
@@ -55,7 +58,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that GITHUB_TOKEN is added to COMPOSER_AUTH.
 	 */
-	public function test_github_token_added_to_composer_auth() {
+	public function test_github_token_added_to_composer_auth(): void {
 		putenv( 'GITHUB_TOKEN=ghp_test123456789' );
 
 		$this->invoke_set_composer_auth();
@@ -73,7 +76,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that GITLAB_OAUTH_TOKEN is added to COMPOSER_AUTH.
 	 */
-	public function test_gitlab_oauth_token_added_to_composer_auth() {
+	public function test_gitlab_oauth_token_added_to_composer_auth(): void {
 		putenv( 'GITLAB_OAUTH_TOKEN=glpat_test123456789' );
 
 		$this->invoke_set_composer_auth();
@@ -91,7 +94,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that GITLAB_TOKEN is added to COMPOSER_AUTH.
 	 */
-	public function test_gitlab_token_added_to_composer_auth() {
+	public function test_gitlab_token_added_to_composer_auth(): void {
 		putenv( 'GITLAB_TOKEN=glpat_test123456789' );
 
 		$this->invoke_set_composer_auth();
@@ -109,7 +112,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that BITBUCKET_CONSUMER_KEY and BITBUCKET_CONSUMER_SECRET are added to COMPOSER_AUTH.
 	 */
-	public function test_bitbucket_oauth_added_to_composer_auth() {
+	public function test_bitbucket_oauth_added_to_composer_auth(): void {
 		putenv( 'BITBUCKET_CONSUMER_KEY=test_key' );
 		putenv( 'BITBUCKET_CONSUMER_SECRET=test_secret' );
 
@@ -131,7 +134,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that Bitbucket OAuth is not added if only one credential is provided.
 	 */
-	public function test_bitbucket_oauth_requires_both_credentials() {
+	public function test_bitbucket_oauth_requires_both_credentials(): void {
 		putenv( 'BITBUCKET_CONSUMER_KEY=test_key' );
 		// BITBUCKET_CONSUMER_SECRET is not set
 
@@ -145,7 +148,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that HTTP_BASIC_AUTH is added to COMPOSER_AUTH.
 	 */
-	public function test_http_basic_auth_added_to_composer_auth() {
+	public function test_http_basic_auth_added_to_composer_auth(): void {
 		$http_basic = json_encode(
 			[
 				'repo.example.com' => [
@@ -174,7 +177,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that invalid HTTP_BASIC_AUTH JSON is ignored.
 	 */
-	public function test_invalid_http_basic_auth_json_ignored() {
+	public function test_invalid_http_basic_auth_json_ignored(): void {
 		putenv( 'HTTP_BASIC_AUTH=not-valid-json' );
 
 		$this->invoke_set_composer_auth();
@@ -187,7 +190,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that multiple auth providers can be used together.
 	 */
-	public function test_multiple_auth_providers() {
+	public function test_multiple_auth_providers(): void {
 		putenv( 'GITHUB_TOKEN=ghp_test123' );
 		putenv( 'GITLAB_TOKEN=glpat_test456' );
 
@@ -207,7 +210,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that existing COMPOSER_AUTH is preserved.
 	 */
-	public function test_existing_composer_auth_preserved() {
+	public function test_existing_composer_auth_preserved(): void {
 		$existing_auth = json_encode(
 			[
 				'github-oauth' => [
@@ -236,7 +239,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that environment variable tokens don't override existing COMPOSER_AUTH values.
 	 */
-	public function test_env_tokens_dont_override_composer_auth() {
+	public function test_env_tokens_dont_override_composer_auth(): void {
 		$existing_auth = json_encode(
 			[
 				'github-oauth' => [
@@ -262,7 +265,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that empty GITHUB_TOKEN is ignored.
 	 */
-	public function test_empty_github_token_ignored() {
+	public function test_empty_github_token_ignored(): void {
 		putenv( 'GITHUB_TOKEN=' );
 
 		$this->invoke_set_composer_auth();
@@ -275,7 +278,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that empty GITLAB_TOKEN is ignored.
 	 */
-	public function test_empty_gitlab_token_ignored() {
+	public function test_empty_gitlab_token_ignored(): void {
 		putenv( 'GITLAB_TOKEN=' );
 
 		$this->invoke_set_composer_auth();
@@ -288,7 +291,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that empty GITLAB_OAUTH_TOKEN is ignored.
 	 */
-	public function test_empty_gitlab_oauth_token_ignored() {
+	public function test_empty_gitlab_oauth_token_ignored(): void {
 		putenv( 'GITLAB_OAUTH_TOKEN=' );
 
 		$this->invoke_set_composer_auth();
@@ -301,7 +304,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that empty BITBUCKET credentials are ignored.
 	 */
-	public function test_empty_bitbucket_credentials_ignored() {
+	public function test_empty_bitbucket_credentials_ignored(): void {
 		putenv( 'BITBUCKET_CONSUMER_KEY=' );
 		putenv( 'BITBUCKET_CONSUMER_SECRET=' );
 
@@ -315,7 +318,7 @@ class PackageAuthTest extends TestCase {
 	/**
 	 * Test that empty HTTP_BASIC_AUTH is ignored.
 	 */
-	public function test_empty_http_basic_auth_ignored() {
+	public function test_empty_http_basic_auth_ignored(): void {
 		putenv( 'HTTP_BASIC_AUTH=' );
 
 		$this->invoke_set_composer_auth();

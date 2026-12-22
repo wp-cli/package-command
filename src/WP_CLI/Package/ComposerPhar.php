@@ -14,14 +14,25 @@ class ComposerPhar {
 	const VERSIONS_URL = 'https://getcomposer.org/versions';
 	const VERSIONS_TTL = 86400;
 
+	/**
+	 * @var bool
+	 */
 	private $insecure;
-	private $path;
 
+	/**
+	 * @var string|null
+	 */
+	private $path = null;
+
+	/**
+	 * @param bool $insecure Whether to retry downloads without certificate validation.
+	 */
 	public function __construct( $insecure = false ) {
 		$this->insecure = $insecure;
 	}
 
 	/**
+	 * @param bool $quiet Whether to suppress download progress output.
 	 * @return string Path to the configured binary or verified, cached Phar.
 	 */
 	public function locate( $quiet = false ) {
@@ -30,7 +41,11 @@ class ComposerPhar {
 			if ( ! is_file( $binary ) || ! is_readable( $binary ) ) {
 				throw new RuntimeException( "WP_CLI_COMPOSER_BINARY is not readable: {$binary}" );
 			}
-			return realpath( $binary );
+			$resolved = realpath( $binary );
+			if ( false === $resolved ) {
+				throw new RuntimeException( "WP_CLI_COMPOSER_BINARY is not readable: {$binary}" );
+			}
+			return $resolved;
 		}
 		if ( null !== $this->path ) {
 			return $this->path;
@@ -39,8 +54,9 @@ class ComposerPhar {
 		$cache                    = $this->cache();
 		$version                  = null;
 		list( $versions, $fresh ) = $this->versions( $cache );
-		foreach ( $versions['stable'] ?? [] as $release ) {
-			if ( preg_match( '/^2\.\d+\.\d+$/D', $release['version'] ) && $release['min-php'] <= PHP_VERSION_ID ) {
+		$stable                   = isset( $versions['stable'] ) && is_array( $versions['stable'] ) ? $versions['stable'] : [];
+		foreach ( $stable as $release ) {
+			if ( is_array( $release ) && isset( $release['version'], $release['min-php'] ) && is_string( $release['version'] ) && is_int( $release['min-php'] ) && preg_match( '/^2\.\d+\.\d+$/D', $release['version'] ) && $release['min-php'] <= PHP_VERSION_ID ) {
 				$version = $release['version'];
 				break;
 			}
@@ -91,7 +107,11 @@ class ComposerPhar {
 		$url = "https://getcomposer.org/download/{$version}/composer.phar";
 		$this->request( $url, [ 'filename' => $temp ] );
 		$checksum = trim( $this->request( $url . '.sha256sum' )->body );
-		if ( ! preg_match( '/^([a-f0-9]{64})(?:\s|$)/i', $checksum, $matches ) || ! hash_equals( strtolower( $matches[1] ), hash_file( 'sha256', $temp ) ) ) {
+		if ( ! preg_match( '/^([a-f0-9]{64})(?:\s|$)/i', $checksum, $matches ) ) {
+			throw new RuntimeException( 'Composer download failed SHA-256 verification.' );
+		}
+		$actual = hash_file( 'sha256', $temp );
+		if ( false === $actual || ! hash_equals( strtolower( $matches[1] ), $actual ) ) {
 			throw new RuntimeException( 'Composer download failed SHA-256 verification.' );
 		}
 		chmod( $temp, 0755 );
@@ -106,8 +126,9 @@ class ComposerPhar {
 	 * The release list from getcomposer.org. A copy lives in the cache for a day, so a run of package
 	 * commands costs one request; when the network is down, a stale copy still names the version to use.
 	 *
-	 * @return array{0:array,1:bool} Decoded list (empty when neither the network nor the cache has one),
-	 *                               and whether it is current rather than a stale copy.
+	 * @param \WP_CLI\FileCache $cache Cache instance.
+	 * @return array{0:array<mixed>,1:bool} Decoded list (empty when neither the network nor the cache has one),
+	 *                                      and whether it is current rather than a stale copy.
 	 */
 	private function versions( $cache ) {
 		$key = 'composer/versions.json';
@@ -143,6 +164,10 @@ class ComposerPhar {
 	/**
 	 * Moves a verified download into the cache under a temporary name first, so that a concurrent
 	 * process never sees a partially copied Phar at the final path.
+	 *
+	 * @param string $source      Path to the downloaded temporary file.
+	 * @param string $destination Final cache path.
+	 * @return void
 	 */
 	private function publish( $source, $destination ) {
 		$dir = dirname( $destination );
@@ -168,6 +193,7 @@ class ComposerPhar {
 	/**
 	 * Composer versions present in the cache, newest first.
 	 *
+	 * @param \WP_CLI\FileCache $cache Cache instance.
 	 * @return string[]
 	 */
 	private static function cached_versions( $cache ) {
@@ -180,7 +206,12 @@ class ComposerPhar {
 				$versions[] = $matches[1];
 			}
 		}
-		usort( $versions, 'version_compare' );
+		usort(
+			$versions,
+			static function ( $a, $b ) {
+				return version_compare( $a, $b );
+			}
+		);
 		return array_reverse( $versions );
 	}
 
@@ -191,6 +222,11 @@ class ComposerPhar {
 		return WP_CLI::get_cache();
 	}
 
+	/**
+	 * @param string               $url     URL to request.
+	 * @param array<string, mixed> $options Request options passed to `Utils\http_request()`.
+	 * @return object{body: string}
+	 */
 	protected function request( $url, $options = [] ) {
 		$response = Utils\http_request(
 			'GET',
@@ -215,6 +251,9 @@ class ComposerPhar {
 	/**
 	 * Builds a shell command, keeping each Composer argument separate.
 	 *
+	 * @param array<int, string> $args        Composer arguments.
+	 * @param string             $working_dir Working directory.
+	 * @param bool               $quiet       Whether to suppress output.
 	 * @return string
 	 */
 	public function command( array $args, $working_dir, $quiet = false ) {
@@ -241,6 +280,9 @@ class ComposerPhar {
 	}
 
 	/**
+	 * @param array<int, string> $args        Composer arguments.
+	 * @param string             $working_dir Working directory.
+	 * @param bool               $quiet       Whether to suppress output.
 	 * @return int Composer's exit code.
 	 */
 	public function run( array $args, string $working_dir, bool $quiet = false ) {
@@ -249,7 +291,9 @@ class ComposerPhar {
 	}
 
 	/**
-	 * @return array Decoded JSON, or an exception when Composer fails.
+	 * @param array<int, string> $args        Composer arguments.
+	 * @param string             $working_dir Working directory.
+	 * @return array<mixed> Decoded JSON, or an exception when Composer fails.
 	 */
 	public function run_json( array $args, string $working_dir ) {
 		list( $code, $stdout ) = $this->execute( $args, $working_dir, false, true );
@@ -266,20 +310,29 @@ class ComposerPhar {
 	 * deadlock (non-blocking pipes are unsupported on Windows), so stderr is merged into stdout when
 	 * streaming and parked in a file when stdout is captured as JSON.
 	 *
+	 * @param array<int, string> $args        Composer arguments.
+	 * @param string             $working_dir Working directory.
+	 * @param bool               $quiet       Whether to suppress output.
+	 * @param bool               $capture     Whether to capture stdout instead of streaming it.
 	 * @return array{0:int,1:string} Exit code and captured stdout (empty unless $capture).
 	 */
 	private function execute( array $args, $working_dir, $quiet, $capture ) {
 		$command                        = $this->command( $args, $working_dir, $quiet );
 		$env                            = getenv();
 		$env['COMPOSER_NO_INTERACTION'] = '1';
-		$stderr_file                    = $capture ? tempnam( Utils\get_temp_dir(), 'wp-cli-composer-' ) : null;
-		if ( ! $capture ) {
+		$stderr_file                    = null;
+		if ( $capture ) {
+			$stderr_file = tempnam( Utils\get_temp_dir(), 'wp-cli-composer-' );
+			if ( false === $stderr_file ) {
+				throw new RuntimeException( 'Could not create temporary file for Composer output.' );
+			}
+		} else {
 			$command .= ' 2>&1'; // The shell merges the streams; only one pipe is read below.
 		}
 		$descriptors = [
 			[ 'pipe', 'r' ],
 			[ 'pipe', 'w' ],
-			$capture ? [ 'file', $stderr_file, 'w' ] : [ 'pipe', 'w' ],
+			null !== $stderr_file ? [ 'file', $stderr_file, 'w' ] : [ 'pipe', 'w' ],
 		];
 		$process     = Utils\proc_open_compat( $command, $descriptors, $pipes, $working_dir, $env );
 		if ( ! is_resource( $process ) ) {
@@ -310,7 +363,7 @@ class ComposerPhar {
 		}
 		$code = proc_close( $process );
 		if ( null !== $stderr_file ) {
-			foreach ( preg_split( '/[\r\n]+/', (string) file_get_contents( $stderr_file ) ) as $line ) {
+			foreach ( preg_split( '/[\r\n]+/', (string) file_get_contents( $stderr_file ) ) ?: [] as $line ) {
 				$this->output( $line, $quiet, true );
 			}
 			unlink( $stderr_file );
@@ -318,8 +371,14 @@ class ComposerPhar {
 		return [ $code, $stdout ];
 	}
 
+	/**
+	 * @param string $line  Output line.
+	 * @param bool   $quiet Whether to suppress output.
+	 * @param bool   $debug Whether to emit via debug logging.
+	 * @return void
+	 */
 	private function output( $line, $quiet, $debug ) {
-		$line = rtrim( preg_replace( '/\x1b\[[0-?]*[ -\/]*[@-~]/', '', $line ) );
+		$line = rtrim( (string) preg_replace( '/\x1b\[[0-?]*[ -\/]*[@-~]/', '', $line ) );
 		if ( $quiet || '' === $line ) {
 			return;
 		}
