@@ -1436,8 +1436,10 @@ class Package_Command extends WP_CLI_Command {
 	private function check_git_package_name( $package_name, $url = '', $version = '', $insecure = false ) {
 		if ( $url && ( ( 'gitlab.com' === strtolower( (string) Utils\parse_url( $url, PHP_URL_HOST ) ) ) || ( 0 === strpos( $url, 'git@gitlab.com:' ) ) ) ) {
 			$matches = [];
-			preg_match( '#gitlab.com[:/](.*?)\.git#', $url, $matches );
-			return $this->check_gitlab_package_name( $matches[1] ?? $package_name, $version, $insecure );
+			if ( 1 !== preg_match( '#gitlab.com[:/](.*?)\.git#', $url, $matches ) || '' === $matches[1] ) {
+				WP_CLI::error( "Couldn't parse package name from expected path '<name>/<package>'." );
+			}
+			return $this->check_gitlab_package_name( $matches[1], $version, $insecure );
 		}
 
 		return $this->check_github_package_name( $package_name, $version, $insecure );

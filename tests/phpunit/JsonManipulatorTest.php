@@ -2608,6 +2608,71 @@ class JsonManipulatorTest extends TestCase
 	}
 	// WP_CLI: end caseInsensitive.
 
+    // WP_CLI: begin nested removal edge cases.
+    /**
+     * @dataProvider removePropertyNestedEdgeCasesProvider
+     */
+    #[DataProvider( 'removePropertyNestedEdgeCasesProvider' )] // phpcs:ignore PHPCompatibility.Attributes.NewAttributes.PHPUnitAttributeFound
+    public function testRemovePropertyNestedEdgeCases($json, $property, $expected)
+    {
+        $manipulator = new JsonManipulator($json);
+
+        $this->assertTrue($manipulator->removeProperty($property));
+        $this->assertJsonEquals($expected, $manipulator->getContents());
+    }
+
+    public static function removePropertyNestedEdgeCasesProvider()
+    {
+        return array(
+            'boolean parent with 0 subkey' => array(
+                '{"extra":{"flag":false}}',
+                'extra.flag.0',
+                "{\"extra\":{\"flag\":false}}\n",
+            ),
+            'boolean parent with sibling and 0 subkey' => array(
+                '{"extra":{"flag":false,"other":1}}',
+                'extra.flag.0',
+                "{\"extra\":{\"flag\":false,\"other\":1}}\n",
+            ),
+            'boolean parent with empty subkey' => array(
+                '{"extra":{"flag":false}}',
+                'extra.flag.',
+                "{\"extra\":{\"flag\":false}}\n",
+            ),
+            'string parent with 0 subkey' => array(
+                '{"extra":{"flag":"str"}}',
+                'extra.flag.0',
+                "{\"extra\":{\"flag\":\"str\"}}\n",
+            ),
+            'string parent with truthy numeric subkey' => array(
+                '{"extra":{"flag":"str"}}',
+                'extra.flag.1',
+                "{\"extra\":{\"flag\":\"str\"}}\n",
+            ),
+            'array parent missing 0 subkey' => array(
+                '{"extra":{"flag":{"1":"b"}}}',
+                'extra.flag.0',
+                "{\"extra\":{\"flag\":{\"1\":\"b\"}}}\n",
+            ),
+            'numeric-keyed object parent with 0 subkey' => array(
+                '{"extra":{"flag":{"0":"a","1":"b"}}}',
+                'extra.flag.0',
+                "{\"extra\":{\n        \"flag\": [\"b\"]\n    }}\n",
+            ),
+            'object parent with 0 subkey and string sibling' => array(
+                '{"extra":{"flag":{"0":"a","keep":"b"}}}',
+                'extra.flag.0',
+                "{\"extra\":{\n        \"flag\": {\n            \"keep\": \"b\"\n        }\n    }}\n",
+            ),
+            'object parent with 0 subkey and outer sibling' => array(
+                '{"extra":{"flag":{"0":"a","keep":"b"},"other":1}}',
+                'extra.flag.0',
+                "{\"extra\":{\n        \"flag\": {\n            \"keep\": \"b\"\n        },\n        \"other\": 1\n    }}\n",
+            ),
+        );
+    }
+    // WP_CLI: end nested removal edge cases.
+
 	private function assertJsonEquals( $expected, $actual ) {
 		$this->assertSame( preg_replace( '/\R/', "\n", $expected ), preg_replace( '/\R/', "\n", $actual ) );
 	}

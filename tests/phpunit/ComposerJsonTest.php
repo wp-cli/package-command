@@ -314,6 +314,33 @@ class ComposerJsonTest extends TestCase {
 		$this->assertArrayNotHasKey( 'replace', $decoded );
 	}
 
+	public function test_check_git_package_name_errors_when_gitlab_path_cannot_be_parsed(): void {
+		$method = new \ReflectionMethod( 'Package_Command', 'check_git_package_name' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			// @phpstan-ignore method.deprecated (Required on PHP < 8.1; deprecated in PHP 8.5.)
+			$method->setAccessible( true );
+		}
+
+		$package = new Package_Command();
+		$this->assertNotNull( $this->logger );
+
+		foreach ( [ 'https://gitlab.com/org/sub/repo', 'https://gitlab.com/.git' ] as $url ) {
+			$this->logger->stdout = '';
+			$this->logger->stderr = '';
+			$exception            = null;
+			try {
+				$method->invoke( $package, 'sub/repo', $url, 'dev-main', false );
+			} catch ( ExitException $ex ) {
+				$exception = $ex;
+			}
+
+			$this->assertNotNull( $exception, $url );
+			$this->assertSame( 1, $exception->getCode(), $url );
+			$this->assertSame( '', $this->logger->stdout, $url );
+			$this->assertStringContainsString( "Error: Couldn't parse package name from expected path '<name>/<package>'.", $this->logger->stderr, $url );
+		}
+	}
+
 	private function mac_safe_path( string $path ): string {
 		$path = \WP_CLI\Path::normalize( $path );
 		return (string) preg_replace( '#^/private/(var|tmp)/#i', '/$1/', $path );
