@@ -6,8 +6,12 @@ use WP_CLI\Tests\TestCase;
 
 class PackageMetadataTest extends TestCase {
 
-	public function test_package_index() {
-		$packages = PackageIndex::parse( json_decode( file_get_contents( __DIR__ . '/fixtures/package-index.json' ), true ) );
+	public function test_package_index(): void {
+		$fixture = file_get_contents( __DIR__ . '/fixtures/package-index.json' );
+		$this->assertIsString( $fixture );
+		$data = json_decode( $fixture, true );
+		$this->assertIsArray( $data );
+		$packages = PackageIndex::parse( $data );
 		$this->assertSame( [ 'Vendor/Command', 'vendor/other' ], array_keys( $packages ) );
 		$this->assertSame( [ 'v1.0.0', 'dev-main' ], $packages['Vendor/Command']['versions'] );
 		$this->assertSame( 'First Author, Second Author', $packages['Vendor/Command']['authors'] );
@@ -16,7 +20,7 @@ class PackageMetadataTest extends TestCase {
 		$this->assertSame( [], PackageIndex::parse( [ 'includes' => [ 'include.json' => [] ] ] ) );
 	}
 
-	public function test_installed_json_shapes() {
+	public function test_installed_json_shapes(): void {
 		$path    = tempnam( sys_get_temp_dir(), 'installed-' );
 		$package = [
 			'name'    => 'vendor/command',
@@ -48,7 +52,7 @@ class PackageMetadataTest extends TestCase {
 		$this->assertSame( [], InstalledPackages::read( $path ) );
 	}
 
-	public function test_package_names() {
+	public function test_package_names(): void {
 		foreach ( [ 'vendor/package', 'Vendor/Package', 'vendor/foo--bar', 'vendor/foo_bar.baz' ] as $name ) {
 			$this->assertNull( InstalledPackages::has_naming_error( $name ), $name );
 		}
@@ -57,7 +61,7 @@ class PackageMetadataTest extends TestCase {
 		}
 	}
 
-	public function test_outdated_mapping() {
+	public function test_outdated_mapping(): void {
 		$package = [
 			'name'    => 'Vendor/Command',
 			'version' => 'v1.0.0',
@@ -103,7 +107,7 @@ class PackageMetadataTest extends TestCase {
 		$this->assertSame( 'none', InstalledPackages::with_update( $dev, $updates )['update'] );
 	}
 
-	public function test_bundled_packages_reads_installed_php() {
+	public function test_bundled_packages_reads_installed_php(): void {
 		$tmp_dir = sys_get_temp_dir() . '/wp-cli-bundled-' . bin2hex( random_bytes( 4 ) );
 		mkdir( $tmp_dir . '/composer', 0755, true );
 		mkdir( $tmp_dir . '/wp-cli/entity-command', 0755, true );

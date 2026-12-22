@@ -9,25 +9,40 @@ use RuntimeException;
  */
 class InstalledPackages {
 
+	/**
+	 * @param string $path Path to Composer's installed.json.
+	 * @return array<string, array{name: string, description: string, authors: string, version: string, full_version: string, source_reference: string}>
+	 */
 	public static function read( $path ) {
 		if ( ! is_file( $path ) ) {
 			return [];
 		}
-		$data = json_decode( file_get_contents( $path ), true );
+		$contents = file_get_contents( $path );
+		if ( false === $contents ) {
+			throw new RuntimeException( "Failed to read {$path}." );
+		}
+		$data = json_decode( $contents, true );
 		if ( ! is_array( $data ) ) {
 			throw new RuntimeException( "Parse error in {$path}: " . json_last_error_msg() );
 		}
+		$entries  = isset( $data['packages'] ) && is_array( $data['packages'] ) ? $data['packages'] : $data;
 		$packages = [];
-		foreach ( $data['packages'] ?? $data as $package ) {
+		foreach ( $entries as $package ) {
+			if ( ! is_array( $package ) || ! isset( $package['name'], $package['version'] ) || ! is_string( $package['name'] ) || ! is_string( $package['version'] ) ) {
+				continue;
+			}
 			$name              = $package['name'];
 			$version           = $package['version'];
+			$description       = isset( $package['description'] ) && is_string( $package['description'] ) ? $package['description'] : '';
+			$authors           = isset( $package['authors'] ) && is_array( $package['authors'] ) ? $package['authors'] : [];
+			$source_reference  = isset( $package['source'] ) && is_array( $package['source'] ) && isset( $package['source']['reference'] ) && is_string( $package['source']['reference'] ) ? $package['source']['reference'] : null;
 			$packages[ $name ] = [
 				'name'             => $name,
-				'description'      => $package['description'] ?? '',
-				'authors'          => implode( ', ', array_column( $package['authors'] ?? [], 'name' ) ),
+				'description'      => $description,
+				'authors'          => implode( ', ', array_column( $authors, 'name' ) ),
 				'version'          => $version,
-				'full_version'     => $version . ( 0 === strpos( $version, 'dev-' ) && isset( $package['source']['reference'] ) ? ' ' . $package['source']['reference'] : '' ),
-				'source_reference' => $package['source']['reference'] ?? '',
+				'full_version'     => $version . ( 0 === strpos( $version, 'dev-' ) && null !== $source_reference ? ' ' . $source_reference : '' ),
+				'source_reference' => $source_reference ?? '',
 			];
 		}
 		return $packages;
@@ -108,6 +123,10 @@ class InstalledPackages {
 		return null;
 	}
 
+	/**
+	 * @param string $name Package name to validate.
+	 * @return string|null Error message if invalid, or null if valid.
+	 */
 	public static function has_naming_error( $name ) {
 		if ( ! preg_match( '{^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$}iD', $name ) ) {
 			return 'The package name is invalid, it should have a vendor name, a forward slash, and a package name.';
@@ -116,20 +135,25 @@ class InstalledPackages {
 	}
 
 	/**
-	 * @param array      $package Installed metadata.
-	 * @param array|null $outdated Composer output, or null if the check failed.
-	 * @return array
+	 * @param array{name: string, version?: string, ...<string, mixed>} $package  Installed metadata.
+	 * @param array<mixed>|null                                         $outdated Composer output, or null if the check failed.
+	 * @return array<string, mixed>
 	 */
 	public static function with_update( array $package, $outdated ) {
 		$package['update']         = null === $outdated ? 'error' : 'none';
 		$package['update_version'] = null === $outdated ? 'error' : '';
-		foreach ( $outdated['installed'] ?? [] as $candidate ) {
+		$installed                 = isset( $outdated['installed'] ) && is_array( $outdated['installed'] ) ? $outdated['installed'] : [];
+		foreach ( $installed as $candidate ) {
+			if ( ! is_array( $candidate ) || ! isset( $candidate['name'], $candidate['latest'] ) || ! is_string( $candidate['name'] ) ) {
+				continue;
+			}
 			if ( strtolower( $package['name'] ) !== strtolower( $candidate['name'] ) ) {
 				continue;
 			}
 			// Composer appends the source reference to dev versions ("dev-main 180a970"); the column shows the version.
-			$latest = explode( ' ', trim( (string) $candidate['latest'] ), 2 )[0];
-			if ( 'up-to-date' === ( $candidate['latest-status'] ?? '' ) || $candidate['latest'] === $package['version'] ) {
+			$latest_raw = is_scalar( $candidate['latest'] ) ? (string) $candidate['latest'] : '';
+			$latest     = explode( ' ', trim( $latest_raw ), 2 )[0];
+			if ( 'up-to-date' === ( $candidate['latest-status'] ?? '' ) || ( isset( $package['version'] ) && $candidate['latest'] === $package['version'] ) ) {
 				break;
 			}
 			$package['update']         = 'available';

@@ -1,5 +1,5 @@
 parameters:
-  level: 5
+  level: 9
   paths:
     - src
     - package-command.php
@@ -16,3 +16,21 @@ parameters:
     - vendor/wp-cli/wp-cli-tests/tests/bootstrap.php
     - vendor/wp-cli/wp-cli-tests/tests/includes/TestCase.php
   treatPhpDocTypesAsCertain: false
+  ignoreErrors:
+    # Copied and adapted from Composer (also excluded in phpcs.xml.dist).
+    -
+      identifier: missingType.parameter
+      paths:
+        - src/WP_CLI/JsonManipulator.php
+        - tests/phpunit/JsonManipulatorTest.php
+    -
+      identifier: missingType.return
+      paths:
+        - src/WP_CLI/JsonManipulator.php
+        - tests/phpunit/JsonManipulatorTest.php
+    -
+      identifier: missingType.property
+      path: src/WP_CLI/JsonManipulator.php
+    -
+      identifier: missingType.iterableValue
+      path: src/WP_CLI/JsonManipulator.php
