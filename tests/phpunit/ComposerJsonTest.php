@@ -98,7 +98,7 @@ class ComposerJsonTest extends TestCase {
 		// Fail with bad directory.
 		$exception = null;
 		try {
-			$actual = $create_default_composer_json->invoke( $package, '' );
+			$create_default_composer_json->invoke( $package, '' );
 		} catch ( ExitException $ex ) {
 			$exception = $ex;
 		}
@@ -204,7 +204,7 @@ class ComposerJsonTest extends TestCase {
 		file_put_contents( $expected, '{' );
 		$exception = null;
 		try {
-			$actual = $get_composer_json_path_backup_decoded->invoke( $package );
+			$get_composer_json_path_backup_decoded->invoke( $package );
 		} catch ( ExitException $ex ) {
 			$exception = $ex;
 		}

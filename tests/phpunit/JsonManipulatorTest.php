@@ -2609,6 +2609,6 @@ class JsonManipulatorTest extends TestCase
 	// WP_CLI: end caseInsensitive.
 
 	private function assertJsonEquals( $expected, $actual ) {
-		$this->assertEquals( preg_replace( '/\R/', "\n", $expected ), preg_replace( '/\R/', "\n", $actual ) );
+		$this->assertSame( preg_replace( '/\R/', "\n", $expected ), preg_replace( '/\R/', "\n", $actual ) );
 	}
 }

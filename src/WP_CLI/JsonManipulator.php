@@ -154,7 +154,7 @@ class JsonManipulator
     {
         $prefix = function ($requirement) {
             if (self::isPlatformPackage($requirement)) {
-                return preg_replace(
+                return (string) preg_replace(
                     array(
                         '/^php/',
                         '/^hhvm/',

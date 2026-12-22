@@ -254,7 +254,6 @@ class Package_Command extends WP_CLI_Command {
 		}
 		if ( $this->is_git_repository( $package_name ) ) {
 			if ( '' === $version ) {
-				$version = '@stable';
 				if ( preg_match( '#^(?:https?://github\.com/|git@github\.com:)#i', $package_name ) ) {
 					$version = "dev-{$this->get_github_default_branch( $package_name, $insecure )}";
 				} else {
@@ -294,7 +293,7 @@ class Package_Command extends WP_CLI_Command {
 				}
 				if ( 20 !== (int) substr( (string) $response->status_code, 0, 2 ) ) {
 					@unlink( $temp ); // @codingStandardsIgnoreLine
-					WP_CLI::error( sprintf( "Couldn't download package from '%s' (HTTP code %d).", $package_name, $response->status_code ) );
+					WP_CLI::error( sprintf( "Couldn't download package from '%s' (HTTP code %d).", $package_name, (int) $response->status_code ) );
 				}
 				$package_name = $temp;
 			}
@@ -400,7 +399,6 @@ class Package_Command extends WP_CLI_Command {
 		$json_manipulator->addLink( 'require', $package_name, $version, false /*sortPackages*/, true /*caseInsensitive*/ );
 		$json_manipulator->addConfigSetting( 'secure-http', true );
 
-		$package_args = [];
 		if ( $git_package ) {
 			WP_CLI::log( sprintf( 'Registering %s as a VCS repository...', $git_package ) );
 			$package_args = [
@@ -887,7 +885,7 @@ class Package_Command extends WP_CLI_Command {
 		}
 
 		// Read the WP-CLI packages composer.json and do some initial error checking.
-		list( $json_path, $composer_backup, $composer_backup_decoded ) = $this->get_composer_json_path_backup_decoded();
+		list( $json_path, $composer_backup ) = $this->get_composer_json_path_backup_decoded();
 
 		// Revert on shutdown if `$revert` is true (set to false on success).
 		$revert = true;
@@ -1397,7 +1395,7 @@ class Package_Command extends WP_CLI_Command {
 				sprintf(
 					"Couldn't download composer.json file from '%s' (HTTP code %d). Presuming package name is '%s'.",
 					$raw_content_url,
-					$response->status_code,
+					(int) $response->status_code,
 					$package_name
 				)
 			);
@@ -1468,7 +1466,7 @@ class Package_Command extends WP_CLI_Command {
 		$response     = Utils\http_request( 'GET', $raw_content_public_url, null /*data*/, [], $options );
 		if ( ! $gitlab_token && ( $response->status_code < 200 || $response->status_code >= 300 ) ) {
 			// Could not get composer.json. Possibly private so warn and return best guess from input (always xxx/xxx).
-			WP_CLI::warning( sprintf( "Couldn't download composer.json file from '%s' (HTTP code %d). Presuming package name is '%s'.", $raw_content_public_url, $response->status_code, $package_name ) );
+			WP_CLI::warning( sprintf( "Couldn't download composer.json file from '%s' (HTTP code %d). Presuming package name is '%s'.", $raw_content_public_url, (int) $response->status_code, $package_name ) );
 			return $package_name;
 		}
 
@@ -1478,7 +1476,7 @@ class Package_Command extends WP_CLI_Command {
 
 			if ( $response->status_code < 200 || $response->status_code >= 300 ) {
 				// Could not get composer.json. Possibly private so warn and return best guess from input (always xxx/xxx).
-				WP_CLI::warning( sprintf( "Couldn't download composer.json file from '%s' (HTTP code %d). Presuming package name is '%s'.", $raw_content_private_url, $response->status_code, $package_name ) );
+				WP_CLI::warning( sprintf( "Couldn't download composer.json file from '%s' (HTTP code %d). Presuming package name is '%s'.", $raw_content_private_url, (int) $response->status_code, $package_name ) );
 				return $package_name;
 			}
 		}
@@ -1755,7 +1753,7 @@ class Package_Command extends WP_CLI_Command {
 				sprintf(
 					"Couldn't fetch default branch for package '%s' (HTTP code %d). Presuming default branch is 'master'.",
 					$package_name,
-					$response->status_code
+					(int) $response->status_code
 				)
 			);
 			return 'master';
