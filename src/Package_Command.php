@@ -248,7 +248,7 @@ class Package_Command extends WP_CLI_Command {
 		// Append .git suffix for GitHub/GitLab URLs that are missing it.
 		$package_name = $this->maybe_add_git_suffix( $package_name );
 		// Parse version suffix from a git URL (e.g. https://github.com/vendor/package.git:dev-main).
-		if ( preg_match( '#^(.+\.git):([^:]+)$#', $package_name, $url_version_matches ) ) {
+		if ( preg_match( '#^(.+\.git):([^:]+)$#i', $package_name, $url_version_matches ) ) {
 			$package_name = $url_version_matches[1];
 			$version      = $url_version_matches[2];
 		}
@@ -262,7 +262,7 @@ class Package_Command extends WP_CLI_Command {
 			}
 			$git_package = $package_name;
 			$matches     = [];
-			if ( preg_match( '#([^:\/]+\/[^\/]+)\.git#', $package_name, $matches ) ) {
+			if ( preg_match( '#([^:\/]+\/[^\/]+)\.git$#i', $package_name, $matches ) ) {
 				$extracted_package_name = $matches[1];
 				if ( '@stable' === $version ) {
 					$version = $this->resolve_stable_version( $extracted_package_name, $insecure );
@@ -875,10 +875,12 @@ class Package_Command extends WP_CLI_Command {
 			if ( false === $package_name ) {
 				WP_CLI::error( 'Package not installed.' );
 			}
-			$version = "dev-{$this->get_github_default_branch( $package_name, $insecure )}";
 			$matches = [];
 			if ( preg_match( '#^(?:https?://github\.com/|git@github\.com:)(?<repo_name>.*?)\.git$#i', $package_name, $matches ) ) {
+				$version      = "dev-{$this->get_github_default_branch( $package_name, $insecure )}";
 				$package_name = $this->check_git_package_name( $matches['repo_name'], $package_name, $version, $insecure );
+			} elseif ( preg_match( '#^(?:https?://gitlab\.com/|git@gitlab\.com:)(?<repo_name>.*?)\.git$#i', $package_name, $matches ) ) {
+				$package_name = $this->check_gitlab_package_name( $matches['repo_name'], '', $insecure );
 			}
 		} else {
 			$package_name = $package['name']; // Make sure package name is what's in composer.json.

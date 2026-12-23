@@ -1602,7 +1602,7 @@ Feature: Install WP-CLI packages
     # Git should report it couldn't authenticate, not prompt
     And STDOUT should match /fatal:|Could not read from remote repository|Repository not found/
 
-  Scenario: Resolve composer.json from GitLab and GitHub URLs with mixed-case hosts
+  Scenario: Resolve composer.json from GitLab and GitHub URLs with mixed-case hosts and .git suffixes
     Given an empty directory
     And a mock-git-hosts.php file:
       """
@@ -1614,11 +1614,14 @@ Feature: Install WP-CLI packages
               $options['transport'] = new class() implements \WpOrg\Requests\Transport {
                   public function request( $url, $headers = [], $data = [], $options = [] ) {
                       $responses = [
-                          'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'       => '{}',
-                          'https://gitlab.com/1234/MyRepo/-/raw/main/composer.json'            => '{}',
-                          'https://gitlab.com/group/my.git-repo/-/raw/main/composer.json'      => '{}',
-                          'https://api.github.com/repos/vendor/MyRepo'                         => '{"default_branch":"main"}',
-                          'https://raw.githubusercontent.com/vendor/MyRepo/main/composer.json' => '{}',
+                          'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'            => '{}',
+                          'https://gitlab.com/1234/MyRepo/-/raw/main/composer.json'                 => '{}',
+                          'https://gitlab.com/group/my.git-repo/-/raw/main/composer.json'           => '{}',
+                          'https://api.github.com/repos/vendor/MyRepo'                              => '{"default_branch":"main"}',
+                          'https://raw.githubusercontent.com/vendor/MyRepo/main/composer.json'      => '{}',
+                          'https://raw.githubusercontent.com/vendor/MyRepo/v1.2.3/composer.json'    => '{}',
+                          'https://raw.githubusercontent.com/vendor/my.git-repo/main/composer.json' => '{}',
+                          'https://raw.githubusercontent.com/my.git-org/MyRepo/main/composer.json'  => '{}',
                       ];
                       if ( ! isset( $responses[ $url ] ) ) {
                           throw new RuntimeException( "Unexpected HTTP request: {$url}" );
@@ -1699,5 +1702,45 @@ Feature: Install WP-CLI packages
     And STDERR should be:
       """
       Error: Invalid package: no name in composer.json file 'https://raw.githubusercontent.com/vendor/MyRepo/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://gitlab.com/group/sub/MyRepo.GIT:dev-main`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://gitlab.com/group/sub/MyRepo/-/raw/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://github.com/vendor/MyRepo.GIT`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://raw.githubusercontent.com/vendor/MyRepo/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://github.com/vendor/MyRepo.Git:v1.2.3`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://raw.githubusercontent.com/vendor/MyRepo/v1.2.3/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install git@github.com:vendor/my.git-repo.GIT:dev-main`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://raw.githubusercontent.com/vendor/my.git-repo/main/composer.json'.
+      """
+    And STDOUT should be empty
+
+    When I try `WP_CLI_REQUIRE=mock-git-hosts.php WP_CLI_PACKAGES_DIR=packages wp package install https://github.com/my.git-org/MyRepo.git:dev-main`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Invalid package: no name in composer.json file 'https://raw.githubusercontent.com/my.git-org/MyRepo/main/composer.json'.
       """
     And STDOUT should be empty
