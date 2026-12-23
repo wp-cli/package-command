@@ -387,3 +387,153 @@ Feature: Manage WP-CLI packages
       """
       local/binary-test
       """
+
+  Scenario: Uninstall packages resolved via shortened GitLab, GitHub, and Packagist identifiers
+    Given an empty directory
+    And a stub-composer.phar file:
+      """
+      <?php
+      // No-op Composer stub so uninstall updates composer.json offline.
+      """
+    And a packages/composer.json file:
+      """
+      {
+        "name": "wp-cli/wp-cli",
+        "require": {
+          "actual/sub-pkg": "dev-master",
+          "group/fallback-repo": "dev-master",
+          "wp-media/wp-rocket-cli": "dev-main",
+          "vendor/packagist-pkg": "1.0.0"
+        },
+        "repositories": {
+          "actual/sub-pkg": {
+            "type": "vcs",
+            "url": "https://gitlab.com/group/sub/my.git-repo.git"
+          },
+          "group/fallback-repo": {
+            "type": "vcs",
+            "url": "https://gitlab.com/group/fallback-repo.git"
+          },
+          "wp-media/wp-rocket-cli": {
+            "type": "vcs",
+            "url": "https://github.com/GeekPress/wp-rocket-cli.git"
+          },
+          "vendor/packagist-pkg": {
+            "type": "vcs",
+            "url": "https://example.com/vendor/packagist-pkg.git"
+          }
+        }
+      }
+      """
+    And a mock-uninstall-hosts.php file:
+      """
+      <?php
+      // Answer expected lookup requests offline and fail on any unexpected URL (e.g. spurious api.github.com calls).
+      WP_CLI::add_hook(
+          'http_request_options',
+          static function ( $options ) {
+              $options['transport'] = new class() implements \WpOrg\Requests\Transport {
+                  public function request( $url, $headers = [], $data = [], $options = [] ) {
+                      $responses = [
+                          'https://wp-cli.org/package-index/packages.json'                               => [ 200, '{"packages":{}}' ],
+                          'https://repo.packagist.org/p2/group/sub/my.git-repo.json'                     => [ 404, '{}' ],
+                          'https://github.com/group/sub/my.git-repo.git'                                 => [ 404, '' ],
+                          'https://gitlab.com/group/sub/my.git-repo.git'                                 => [ 200, '' ],
+                          'https://gitlab.com/group/sub/my.git-repo/-/raw/master/composer.json'          => [ 200, '{"name":"actual/sub-pkg"}' ],
+                          'https://repo.packagist.org/p2/group/fallback-repo.json'                       => [ 404, '{}' ],
+                          'https://github.com/group/fallback-repo.git'                                   => [ 404, '' ],
+                          'https://gitlab.com/group/fallback-repo.git'                                   => [ 200, '' ],
+                          'https://gitlab.com/group/fallback-repo/-/raw/master/composer.json'            => [ 404, 'Not Found' ],
+                          'https://repo.packagist.org/p2/GeekPress/wp-rocket-cli.json'                   => [ 404, '{}' ],
+                          'https://github.com/GeekPress/wp-rocket-cli.git'                               => [ 200, '' ],
+                          'https://api.github.com/repos/GeekPress/wp-rocket-cli'                         => [ 200, '{"default_branch":"main"}' ],
+                          'https://raw.githubusercontent.com/GeekPress/wp-rocket-cli/main/composer.json' => [ 200, '{"name":"wp-media/wp-rocket-cli"}' ],
+                          'https://repo.packagist.org/p2/vendor/packagist-pkg.json'                      => [ 200, '{"packages":{}}' ],
+                      ];
+                      if ( ! isset( $responses[ $url ] ) ) {
+                          throw new RuntimeException( "Unexpected HTTP request: {$url}" );
+                      }
+                      list( $status, $body ) = $responses[ $url ];
+                      $reason                = 200 === $status ? 'OK' : 'Not Found';
+                      return "HTTP/1.1 {$status} {$reason}\r\nContent-Type: application/json\r\n\r\n" . $body;
+                  }
+                  public function request_multiple( $requests, $options ) {
+                      return [];
+                  }
+                  public static function test( $capabilities = [] ) {
+                      return true;
+                  }
+              };
+              return $options;
+          }
+      );
+      """
+
+    # `wp package` is a protected command, so load the mock via WP_CLI_REQUIRE rather than wp-cli.yml.
+    When I try `GITLAB_TOKEN= WP_CLI_REQUIRE=mock-uninstall-hosts.php WP_CLI_PACKAGES_DIR={RUN_DIR}/packages WP_CLI_COMPOSER_BINARY={RUN_DIR}/stub-composer.phar wp package uninstall group/sub/my.git-repo`
+    Then the return code should be 0
+    And STDERR should be:
+      """
+      Warning: Package name mismatch...Updating from git name 'sub/my.git-repo' to composer.json name 'actual/sub-pkg'.
+      """
+    And STDOUT should contain:
+      """
+      Removing require statement for package 'actual/sub-pkg'
+      """
+    And STDOUT should contain:
+      """
+      Success: Uninstalled package.
+      """
+    And the packages/composer.json file should not contain:
+      """
+      actual/sub-pkg
+      """
+
+    When I try `GITLAB_TOKEN= WP_CLI_REQUIRE=mock-uninstall-hosts.php WP_CLI_PACKAGES_DIR={RUN_DIR}/packages WP_CLI_COMPOSER_BINARY={RUN_DIR}/stub-composer.phar wp package uninstall group/fallback-repo`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Warning: Couldn't download composer.json file from 'https://gitlab.com/group/fallback-repo/-/raw/master/composer.json' (HTTP code 404). Presuming package name is 'group/fallback-repo'.
+      """
+    And STDOUT should contain:
+      """
+      Success: Uninstalled package.
+      """
+    And the packages/composer.json file should not contain:
+      """
+      group/fallback-repo
+      """
+
+    When I try `WP_CLI_REQUIRE=mock-uninstall-hosts.php WP_CLI_PACKAGES_DIR={RUN_DIR}/packages WP_CLI_COMPOSER_BINARY={RUN_DIR}/stub-composer.phar wp package uninstall GeekPress/wp-rocket-cli`
+    Then the return code should be 0
+    And STDERR should be:
+      """
+      Warning: Package name mismatch...Updating from git name 'GeekPress/wp-rocket-cli' to composer.json name 'wp-media/wp-rocket-cli'.
+      """
+    And STDOUT should contain:
+      """
+      Removing require statement for package 'wp-media/wp-rocket-cli'
+      """
+    And STDOUT should contain:
+      """
+      Success: Uninstalled package.
+      """
+    And the packages/composer.json file should not contain:
+      """
+      wp-media/wp-rocket-cli
+      """
+
+    When I run `WP_CLI_REQUIRE=mock-uninstall-hosts.php WP_CLI_PACKAGES_DIR={RUN_DIR}/packages WP_CLI_COMPOSER_BINARY={RUN_DIR}/stub-composer.phar wp package uninstall vendor/packagist-pkg`
+    Then STDERR should be empty
+    And STDOUT should contain:
+      """
+      Removing require statement for package 'vendor/packagist-pkg'
+      """
+    And STDOUT should contain:
+      """
+      Success: Uninstalled package.
+      """
+    And the packages/composer.json file should not contain:
+      """
+      vendor/packagist-pkg
+      """
