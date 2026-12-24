@@ -1274,9 +1274,13 @@ Feature: Install WP-CLI packages
     And a path-command/command.php file:
       """
       <?php
-      WP_CLI::add_command( 'community-command', function(){
-        WP_CLI::success( "success!" );
-      }, array( 'when' => 'before_wp_load' ) );
+      WP_CLI::add_command(
+          'community-command',
+          function () {
+              WP_CLI::success( 'success!' );
+          },
+          array( 'when' => 'before_wp_load' )
+      );
       """
     And a path-command/composer.json file:
       """
@@ -1362,9 +1366,13 @@ Feature: Install WP-CLI packages
     And a path-command/command.php file:
       """
       <?php
-      WP_CLI::add_command( 'community-command', function(){
-        WP_CLI::success( "success!" );
-      }, array( 'when' => 'before_wp_load' ) );
+      WP_CLI::add_command(
+          'community-command',
+          function () {
+              WP_CLI::success( 'success!' );
+          },
+          array( 'when' => 'before_wp_load' )
+      );
       """
     And a path-command/composer.json file:
       """
@@ -1453,23 +1461,23 @@ Feature: Install WP-CLI packages
       <?php
       // Answer GitHub API requests with a non-JSON body (as a proxy or captive portal page would).
       WP_CLI::add_hook(
-      	'http_request_options',
-      	static function ( $options, $method, $url ) {
-      		if ( 0 === strpos( $url, 'https://api.github.com/repos/' ) ) {
-      			$options['transport'] = new class() implements \WpOrg\Requests\Transport {
-      				public function request( $url, $headers = [], $data = [], $options = [] ) {
-      					return "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nnot json";
-      				}
-      				public function request_multiple( $requests, $options ) {
-      					return [];
-      				}
-      				public static function test( $capabilities = [] ) {
-      					return true;
-      				}
-      			};
-      		}
-      		return $options;
-      	}
+          'http_request_options',
+          static function ( $options, $method, $url ) {
+              if ( 0 === strpos( $url, 'https://api.github.com/repos/' ) ) {
+                  $options['transport'] = new class() implements \WpOrg\Requests\Transport {
+                      public function request( $url, $headers = [], $data = [], $options = [] ) {
+                          return "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nnot json";
+                      }
+                      public function request_multiple( $requests, $options ) {
+                          return [];
+                      }
+                      public static function test( $capabilities = [] ) {
+                          return true;
+                      }
+                  };
+              }
+              return $options;
+          }
       );
       """
 

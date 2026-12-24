@@ -49,7 +49,7 @@ Feature: Manage WP-CLI packages
     And a bad-command.php file:
       """
       <?php
-      WP_CLI::error( "Doing it wrong." );
+      WP_CLI::error( 'Doing it wrong.' );
       """
 
     When I try `wp --require=bad-command.php option`
