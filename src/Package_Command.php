@@ -1357,6 +1357,8 @@ class Package_Command extends WP_CLI_Command {
 	 * @return string Normalized package name or URL.
 	 */
 	private function maybe_add_git_suffix( $package_name ) {
+		// Strip trailing slashes from GitHub/GitLab URLs, preserving any :version suffix.
+		$package_name = (string) preg_replace( '#^((?:https?://(?:github|gitlab)\.com/|git@(?:github|gitlab)\.com:)[^:]*?)/+(:.*)?$#i', '$1$2', $package_name );
 		// Already has .git suffix (possibly followed by :version).
 		if ( preg_match( '#\.git(?::[^:]+)?$#i', $package_name ) ) {
 			return $package_name;
