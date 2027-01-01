@@ -537,3 +537,12 @@ Feature: Manage WP-CLI packages
       """
       vendor/packagist-pkg
       """
+
+    # The name still resolves on Packagist, but the package is no longer installed.
+    When I try `WP_CLI_REQUIRE=mock-uninstall-hosts.php WP_CLI_PACKAGES_DIR={RUN_DIR}/packages WP_CLI_COMPOSER_BINARY={RUN_DIR}/stub-composer.phar wp package uninstall vendor/packagist-pkg`
+    Then the return code should be 1
+    And STDERR should be:
+      """
+      Error: Package not installed.
+      """
+    And STDOUT should be empty

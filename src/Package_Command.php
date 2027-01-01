@@ -889,18 +889,23 @@ class Package_Command extends WP_CLI_Command {
 		// Read the WP-CLI packages composer.json and do some initial error checking.
 		list( $json_path, $composer_backup ) = $this->get_composer_json_path_backup_decoded();
 
+		// Remove the 'require' and the 'repository' details.
+		$manipulator   = new JsonManipulator( $composer_backup );
+		$original_json = $manipulator->getContents();
+		$manipulator->removeSubNode( 'require', $package_name, true /*caseInsensitive*/ );
+		$manipulator->removeSubNode( 'repositories', $package_name, true /*caseInsensitive*/ );
+
+		// The name resolved to an existing package, but composer.json has no entry for it.
+		if ( false === $package && $manipulator->getContents() === $original_json ) {
+			WP_CLI::error( 'Package not installed.' );
+		}
+
 		// Revert on shutdown if `$revert` is true (set to false on success).
 		$revert = true;
 		$this->register_revert_shutdown_function( $json_path, $composer_backup, $revert );
 
-		// Remove the 'require' from composer.json.
 		WP_CLI::log( sprintf( 'Removing require statement for package \'%s\' from %s', $package_name, Path::normalize( $json_path ) ) );
-		$manipulator = new JsonManipulator( $composer_backup );
-		$manipulator->removeSubNode( 'require', $package_name, true /*caseInsensitive*/ );
-
-		// Remove the 'repository' details from composer.json.
 		WP_CLI::log( sprintf( 'Removing repository details from %s', Path::normalize( $json_path ) ) );
-		$manipulator->removeSubNode( 'repositories', $package_name, true /*caseInsensitive*/ );
 
 		file_put_contents( $json_path, $manipulator->getContents() );
 		WP_CLI::log( 'Removing package directories and regenerating autoloader...' );
